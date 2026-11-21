@@ -182,3 +182,8 @@ test('GET /users never exposes password hashes', async () => {
     const one = await request(app).get(`/users/${me._id}`)
     expect(one.body.password).toBeUndefined()
 })
+
+test('GET and DELETE /users/:id return 404, not 500, for a malformed id', async () => {
+    expect((await request(app).get('/users/nope')).status).toBe(404)
+    expect((await request(app).delete('/users/nope')).status).toBe(404)
+})
