@@ -1,6 +1,8 @@
-import { afterEach, expect, test } from '@jest/globals'
+import { afterEach, expect, jest, test } from '@jest/globals'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import OverviewPage from './OverviewPage'
+
+jest.mock('../apiConfig', () => ({ API_URL: 'http://localhost:8000' }))
 
 const user = { id: 'user-1', username: 'Tavn' }
 const overview = {
@@ -76,4 +78,19 @@ test('Testing View calendar opens the calendar from today’s plan', async () =>
     render(<OverviewPage user={user} onNavigate={value => { page = value }} />)
     fireEvent.click(await screen.findByRole('button', { name: /view calendar/i }))
     expect(page).toBe('calendar')
+})
+
+test('Testing a workout can show a hold target without a workout duration', async () => {
+    returnOverview({
+        ...overview,
+        todaysPlan: [{
+            id: 'w1', name: 'Core day', category: 'Strength',
+            exercises: [{ name: 'Plank', trackingFormat: 'timed_hold', durationSec: 30 }],
+        }],
+    })
+    render(<OverviewPage user={user} />)
+
+    expect(await screen.findByText('One workout')).toBeTruthy()
+    expect(screen.getByText('30 sec')).toBeTruthy()
+    expect(screen.queryByText(/undefined min|NaN min/)).toBeNull()
 })
