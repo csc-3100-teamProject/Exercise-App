@@ -6,6 +6,8 @@ import { buildOverview } from './overview.js'
 import { buildProfile, displayName } from './profile.js'
 import bcrypt from 'bcrypt'
 import jwt from 'jsonwebtoken'
+import dotenv from 'dotenv'
+dotenv.config()
 
 function getUsers(username, email) {
     let promise
