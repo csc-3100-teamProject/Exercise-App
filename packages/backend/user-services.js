@@ -1,4 +1,3 @@
-import mongoose from 'mongoose'
 import userModel, { LEVELS, UNITS, EQUIPMENT } from './user.js'
 import workoutModel from './workout.js'
 import friendshipModel from './friendship.js'
