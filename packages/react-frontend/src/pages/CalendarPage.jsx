@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import './CalendarPage.css'
+import { LoggedSets } from './WorkoutPage'
 
 const CATEGORIES = ['Strength', 'Cardio', 'Mobility']
 
@@ -76,7 +77,8 @@ function CalendarPage({
     workouts = [],
     onSaveWorkout,
     onDeleteWorkout,
-    onToggleWorkout,
+    onStartWorkout,
+    onResumeWorkout,
     onNavigate,
     storageError,
     startWithForm = false,
@@ -186,12 +188,6 @@ function CalendarPage({
             return
         }
 
-        if (form.completed && form.date > today) {
-            setError(
-                'Mark this workout planned before moving it to a future date.'
-            )
-            return
-        }
         const duration = form.durationMin ? Number(form.durationMin) : undefined
         if (
             duration !== undefined &&
@@ -231,7 +227,7 @@ function CalendarPage({
         setMessage('')
         try {
             await onDeleteWorkout(workout.id || workout._id)
-            setDeleted(workout)
+            setDeleted(workout.completed ? null : workout)
             setShowForm(false)
             setMessage('Workout deleted.')
         } catch {
@@ -263,22 +259,6 @@ function CalendarPage({
         }
     }
 
-    async function toggleWorkout(workout) {
-        if (saving) return
-        setSaving(true)
-        setError('')
-        setMessage('')
-        try {
-            await onToggleWorkout(workout.id || workout._id)
-            setShowForm(false)
-            setMessage('Workout status updated.')
-        } catch {
-            setError('Could not update the workout. Please try again.')
-        } finally {
-            setSaving(false)
-        }
-    }
-
     return (
         <div className="calendar-page">
             <div className="calendar-container">
@@ -302,6 +282,12 @@ function CalendarPage({
                 >
                     + Schedule workout
                 </button>
+
+                {onResumeWorkout && (
+                    <button type="button" className="calendar-link" onClick={onResumeWorkout}>
+                        Resume workout
+                    </button>
+                )}
 
                 {showForm && (
                     <form className="calendar-form" onSubmit={saveWorkout}>
@@ -557,34 +543,34 @@ function CalendarPage({
                                 <p>Exercises: {workout.exercises.map((exercise) => exercise.name).join(', ')}</p>
                             )}
 
-                            <div className="calendar-actions">
-                                <button
-                                    type="button"
-                                    className="calendar-complete"
-                                    disabled={
-                                        saving || (!workout.completed && workout.date > today)
-                                    }
-                                    onClick={() => toggleWorkout(workout)}
-                                >
-                                    {workout.completed
-                                        ? 'Mark planned'
-                                        : 'Mark complete'}
-                                </button>
+                            {workout.completed && <LoggedSets exercises={workout.exercises} />}
 
-                                <button
-                                    type="button"
-                                    className="calendar-link"
-                                    disabled={saving}
-                                    onClick={() => openForm(workout)}
-                                >
-                                    Edit
-                                </button>
+                            <div className="calendar-actions">
+                                {!workout.completed && (
+                                    <>
+                                        {!onResumeWorkout && (
+                                            <button type="button" className="calendar-complete"
+                                                disabled={saving || workout.date > today || !onStartWorkout}
+                                                onClick={() => onStartWorkout(workout)}>
+                                                Start workout
+                                            </button>
+                                        )}
+                                        <button type="button" className="calendar-link"
+                                            disabled={saving} onClick={() => openForm(workout)}>
+                                            Edit
+                                        </button>
+                                    </>
+                                )}
 
                                 <button
                                     type="button"
                                     className="calendar-delete"
                                     disabled={saving}
-                                    onClick={() => removeWorkout(workout)}
+                                    onClick={() => {
+                                        if (!workout.completed || window.confirm('Delete this finished workout and its log?')) {
+                                            removeWorkout(workout)
+                                        }
+                                    }}
                                 >
                                     Delete
                                 </button>

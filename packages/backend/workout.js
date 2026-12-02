@@ -1,5 +1,18 @@
 import mongoose from 'mongoose'
 
+const SetLogSchema = new mongoose.Schema(
+    {
+        reps: { type: Number, min: 1, max: 1000 },
+        weight: { type: Number, min: 0, max: 10000 },
+        assistanceWeight: { type: Number, min: 0, max: 10000 },
+        durationSec: { type: Number, min: 1, max: 86400 },
+        durationMin: { type: Number, min: 0.1, max: 1440 },
+        distanceKm: { type: Number, min: 0.01, max: 1000 },
+        distanceMeters: { type: Number, min: 0.1, max: 100000 },
+    },
+    { _id: false }
+)
+
 const ExerciseSchema = new mongoose.Schema(
     {
         name: { type: String, required: true, trim: true },
@@ -19,6 +32,7 @@ const ExerciseSchema = new mongoose.Schema(
         durationMin: { type: Number, min: 0.1, max: 1440 },
         distanceKm: { type: Number, min: 0.01, max: 1000 },
         distanceMeters: { type: Number, min: 0.1, max: 100000 },
+        setLogs: { type: [SetLogSchema], default: undefined },
     },
     { _id: false }
 )
@@ -33,8 +47,7 @@ const WorkoutSchema = new mongoose.Schema(
         },
         name: { type: String, required: true, trim: true },
         category: { type: String, required: true, trim: true },
-        // Calendar date (YYYY-MM-DD) and 24h time (HH:mm), stored as strings so
-        // the "week" a workout belongs to never shifts with time zones.
+        // Calendar and time stored as strings so weeks dont shift with time zones 
         date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
         time: { type: String, match: /^\d{2}:\d{2}$/ },
         durationMin: { type: Number, min: 1, max: 1600 },

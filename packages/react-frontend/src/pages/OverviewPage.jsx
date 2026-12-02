@@ -154,13 +154,11 @@ function WorkoutCard({ workout, onStart }) {
                 </ul>
             )}
 
-            <button
-                type="button"
-                className="start-workout"
-                onClick={() => onStart?.(workout)}
-            >
-                Start workout
-            </button>
+            {onStart && (
+                <button type="button" className="start-workout" onClick={() => onStart(workout)}>
+                    Start workout
+                </button>
+            )}
         </article>
     )
 }
@@ -267,8 +265,8 @@ function WeeklyGoal({ goal }) {
         </section>
     )
 }
-//IMPORTANT: removed ,streak on line 281 to get eslint working
-function StreakCard({ streak }) {
+
+function StreakCard({ streak, goal }) {
     return (
         <section className="panel" aria-labelledby="streak-heading">
             <div className="panel-header">
@@ -277,6 +275,12 @@ function StreakCard({ streak }) {
             <p className="big-number">
                 <strong>{streak.weeks}</strong>
                 <span>{streak.weeks === 1 ? 'week' : 'weeks'}</span>
+            </p>
+            <p className="muted small">
+                {goal.completed} of {goal.goal} workouts this week.{' '}
+                {goal.remaining === 0
+                    ? 'This week counts toward your streak.'
+                    : `${goal.remaining} more to count this week toward your streak.`}
             </p>
             <p className="muted small">
                 Your longest streak is {streak.longestWeeks}{' '}
@@ -347,7 +351,7 @@ const NAV_ITEMS = [
     ['profile', 'Profile'],
 ]
 
-function OverviewPage({ user, onStart, onAdd, onNavigate }) {
+function OverviewPage({ user, onStart, onAdd, onNavigate, onStartEmpty, inProgress }) {
     const [overview, setOverview] = useState(null)
     const [error, setError] = useState('')
 
@@ -402,6 +406,12 @@ function OverviewPage({ user, onStart, onAdd, onNavigate }) {
                     </button>
                 </header>
 
+                {onStartEmpty && (
+                    <button type="button" className="start-workout" onClick={onStartEmpty}>
+                        {inProgress ? 'Resume workout' : 'Start empty workout'}
+                    </button>
+                )}
+
                 {error && (
                     <p className="form-error" role="alert">
                         {error}
@@ -433,14 +443,14 @@ function OverviewPage({ user, onStart, onAdd, onNavigate }) {
                                 <WorkoutCard
                                     key={workout.id}
                                     workout={workout}
-                                    onStart={onStart}
+                                    onStart={inProgress ? undefined : onStart}
                                 />
                             ))}
                         </section>
 
                         <RecentActivity activity={overview.recentActivity} />
                         <WeeklyGoal goal={overview.weeklyGoal} />
-                        <StreakCard streak={overview.streak} />
+                        <StreakCard streak={overview.streak} goal={overview.weeklyGoal} />
                         <VolumeCard volume={overview.trainingVolume} />
                     </>
                 )}

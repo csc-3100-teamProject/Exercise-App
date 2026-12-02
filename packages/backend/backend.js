@@ -134,7 +134,7 @@ app.post(
     (req, res) => {
         const id = req.params.id
         functions
-            .addWorkout(id, req.body)
+            .addWorkout(id, req.body ?? {})
             .then((result) => {
                 if (result) res.status(201).send(result)
                 else res.status(404).send('User not found')
@@ -178,7 +178,7 @@ app.patch(
             return res.status(403).send('Forbidden')
         }
         functions
-            .updateWorkout(id, workoutId, req.body)
+            .updateWorkout(id, workoutId, req.body ?? {})
             .then((workout) => {
                 if (!workout) {
                     return res.status(404).send('Workout not found')

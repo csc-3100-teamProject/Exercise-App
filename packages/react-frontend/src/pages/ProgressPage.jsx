@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { LoggedSets } from './WorkoutPage'
+import { heaviestSet, workoutVolume } from './workoutSession'
 import './ProgressPage.css'
 
 const CATEGORIES = ['Strength', 'Cardio', 'Mobility']
@@ -204,8 +206,8 @@ function BestLifts({ workouts }) {
                 !exercise.name.trim()
             )
                 continue
-            if (!Number.isFinite(exercise.weight) || exercise.weight <= 0)
-                continue
+            const weight = heaviestSet(exercise)
+            if (!Number.isFinite(weight) || weight <= 0) continue
 
             const name = exercise.name.trim()
             const record = records.find(
@@ -214,11 +216,11 @@ function BestLifts({ workouts }) {
             if (!record) {
                 records.push({
                     name,
-                    weight: exercise.weight,
+                    weight,
                     date: workout.date,
                 })
-            } else if (exercise.weight > record.weight) {
-                record.weight = exercise.weight
+            } else if (weight > record.weight) {
+                record.weight = weight
                 record.date = workout.date
             }
         }
@@ -310,6 +312,7 @@ function RecentWorkouts({ workouts, onNavigate }) {
                                 )}{' '}
                                 · {workout.category}
                             </p>
+                            <LoggedSets exercises={workout.exercises} />
                         </div>
                         {Number.isFinite(workout.durationMin) &&
                             workout.durationMin > 0 && (
@@ -346,23 +349,7 @@ function ProgressPage({ workouts = [], onNavigate, storageError }) {
         0
     )
     const activeDays = new Set(completed.map((workout) => workout.date)).size
-    const weightedExercises = completed
-        .flatMap((workout) => workout.exercises || [])
-        .filter(
-            (exercise) =>
-                exercise &&
-                Number.isFinite(exercise.weight) &&
-                exercise.weight > 0 &&
-                Number.isFinite(exercise.sets) &&
-                exercise.sets > 0 &&
-                Number.isFinite(exercise.reps) &&
-                exercise.reps > 0
-        )
-    const volume = weightedExercises.reduce(
-        (sum, exercise) =>
-            sum + exercise.sets * exercise.reps * exercise.weight,
-        0
-    )
+    const volume = completed.reduce((sum, workout) => sum + workoutVolume(workout), 0)
 
     function changeMonth(amount) {
         setCurrentDate(
@@ -441,11 +428,11 @@ function ProgressPage({ workouts = [], onNavigate, storageError }) {
                     <StatCard
                         label="Total volume"
                         value={
-                            weightedExercises.length
+                            volume > 0
                                 ? `${volume.toLocaleString()} lb`
                                 : '—'
                         }
-                        description="Sets × reps × weight, when logged"
+                        description="Reps × weight for each logged set"
                     />
                 </section>
 

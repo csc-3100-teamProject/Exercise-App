@@ -3,6 +3,7 @@ import workoutModel from './workout.js'
 import friendshipModel from './friendship.js'
 import { buildOverview } from './overview.js'
 import { buildProfile, displayName } from './profile.js'
+import { invalidWorkout, loggedExercises } from './workoutLogs.js'
 import bcrypt from 'bcrypt'
 import jwt from 'jsonwebtoken'
 import dotenv from 'dotenv'
@@ -109,8 +110,12 @@ async function addWorkout(userId, workout) {
     if (!user) return null
     const {
         name, category, date, time, durationMin, exercises, completed,
-        completedAt, notes, distanceMi,
+        notes, distanceMi,
     } = workout
+    if (completed !== undefined && typeof completed !== 'boolean') {
+        throw invalidWorkout('Completed must be true or false.')
+    }
+    const isFinished = completed === true
     return new workoutModel({
         userId,
         name,
@@ -118,15 +123,28 @@ async function addWorkout(userId, workout) {
         date,
         time,
         durationMin,
-        exercises,
-        completed: completed ?? false,
-        completedAt,
+        exercises: isFinished ? loggedExercises(exercises) : plannedExercises(exercises),
+        completed: isFinished,
+        completedAt: isFinished ? new Date() : undefined,
         notes,
         distanceMi,
     }).save()
 }
 
-function updateWorkout(userId, workoutId, workout) {
+// Planning payloads never write actual sets.
+function plannedExercises(exercises) {
+    if (!Array.isArray(exercises)) return exercises
+    return exercises.map((exercise) => {
+        if (!exercise || typeof exercise !== 'object' || Array.isArray(exercise)) {
+            throw invalidWorkout('Each exercise must be an object.')
+        }
+        const plan = { ...exercise }
+        delete plan.setLogs
+        return plan
+    })
+}
+
+async function updateWorkout(userId, workoutId, workout) {
     const allowedFields = [
         'name',
         'category',
@@ -134,8 +152,6 @@ function updateWorkout(userId, workoutId, workout) {
         'time',
         'durationMin',
         'exercises',
-        'completed',
-        'completedAt',
         'notes',
         'distanceMi',
     ]
@@ -144,6 +160,19 @@ function updateWorkout(userId, workoutId, workout) {
         Object.entries(workout).filter(([key]) => allowedFields.includes(key))
     )
 
+    if (workout.completed === true) {
+        updates.exercises = loggedExercises(workout.exercises)
+        updates.completed = true
+        updates.completedAt = new Date()
+    } else {
+        if (workout.completed !== undefined && workout.completed !== false) {
+            throw invalidWorkout('Completed must be true or false.')
+        }
+        if (updates.exercises !== undefined) {
+            updates.exercises = plannedExercises(updates.exercises)
+        }
+    }
+
     const changes = { $set: updates }
     if (updates.durationMin === null) {
         delete updates.durationMin
@@ -151,7 +180,7 @@ function updateWorkout(userId, workoutId, workout) {
     }
 
     return workoutModel.findOneAndUpdate(
-        { _id: workoutId, userId },
+        { _id: workoutId, userId, completed: { $ne: true } },
         changes,
         { new: true, runValidators: true }
     )

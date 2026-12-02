@@ -1,5 +1,6 @@
 // Pure helpers that build the profile-page payload from workouts.
 import { streaks, weekStart, workoutVolume } from './overview.js'
+import { heaviestSet } from './workoutLogs.js'
 
 const FEED_LIMIT = 10
 
@@ -20,14 +21,19 @@ function chronological(a, b) {
 // A personal record is an exercise lifted heavier than that user's previous
 // best for the same exercise. A first-ever lift sets the baseline only.
 export function countPersonalRecords(completed) {
-    const best = {}
+    const best = new Map()
     let records = 0
     for (const workout of [...completed].sort(chronological)) {
-        for (const exercise of workout.exercises) {
-            if (!exercise.weight) continue
+        const bestInWorkout = new Map()
+        for (const exercise of workout.exercises || []) {
+            const weight = heaviestSet(exercise)
+            if (weight <= 0) continue
             const key = exercise.name.trim().toLowerCase()
-            if (key in best && exercise.weight > best[key]) records++
-            best[key] = Math.max(best[key] ?? 0, exercise.weight)
+            bestInWorkout.set(key, Math.max(bestInWorkout.get(key) || 0, weight))
+        }
+        for (const [key, weight] of bestInWorkout) {
+            if (best.has(key) && weight > best.get(key)) records++
+            best.set(key, Math.max(best.get(key) || 0, weight))
         }
     }
     return records

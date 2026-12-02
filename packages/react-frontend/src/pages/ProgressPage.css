@@ -242,7 +242,7 @@
     list-style: none;
 }
 
-.progress-activity li {
+.progress-activity > li {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -251,18 +251,18 @@
     font-size: 14px;
 }
 
-.progress-activity li > div {
+.progress-activity > li > div {
     min-width: 0;
     overflow-wrap: anywhere;
 }
 
-.progress-activity li > span {
+.progress-activity > li > span {
     flex: none;
     color: var(--muted);
     font-size: 12px;
 }
 
-.progress-activity li + li {
+.progress-activity > li + li {
     border-top: 1px solid var(--border);
 }
 

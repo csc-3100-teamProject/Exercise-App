@@ -5,6 +5,8 @@ import CalendarPage from './pages/CalendarPage'
 import ProgressPage from './pages/ProgressPage'
 import ProfilePage from './pages/ProfilePage'
 import RoutinesPage from './pages/RoutinesPage'
+import WorkoutPage from './pages/WorkoutPage'
+import { readyToFinish, setValues, startExercise } from './pages/workoutSession'
 import { API_URL } from './apiConfig'
 
 function localDateString(date = new Date()) {
@@ -49,6 +51,22 @@ function readWorkouts(storageKey) {
     }
 }
 
+function readSession(key) {
+    try {
+        const draft = JSON.parse(localStorage.getItem(key))
+        if (draft && typeof draft.name === 'string' && Number.isFinite(draft.startedAt) &&
+            ['Strength', 'Cardio', 'Mobility'].includes(draft.category) &&
+            typeof draft.from === 'string' &&
+            Array.isArray(draft.exercises) && draft.exercises.every((exercise) =>
+                typeof exercise?.name === 'string' && Array.isArray(exercise.rows) &&
+                exercise.rows.length > 0 && exercise.rows.every((row) => row && typeof row.logged === 'boolean')
+            )) return draft
+    } catch {
+        // A blocked browser or invalid draft should not stop the app from opening.
+    }
+    return null
+}
+
 // This component remounts for a different user so local histories stay separate.
 function UserPages({ user, onLogout }) {
     const storageKey = `formflow-workouts-${user.id}`
@@ -57,6 +75,9 @@ function UserPages({ user, onLogout }) {
     const [currentPage, setCurrentPage] = useState('overview')
     const [showCalendarForm, setShowCalendarForm] = useState(false)
     const [routineDraft, setRoutineDraft] = useState(null)
+    const sessionKey = `formflow-active-workout-${user.id}`
+    const [session, setSession] = useState(() => readSession(sessionKey))
+    const [sessionStorageError, setSessionStorageError] = useState('')
 
     function authHeaders() {
         return {
@@ -104,6 +125,7 @@ function UserPages({ user, onLogout }) {
                 'routines',
                 'progress',
                 'profile',
+                'workout',
             ].includes(page)
         )
             return
@@ -176,25 +198,61 @@ function UserPages({ user, onLogout }) {
         )
     }
 
-    function toggleWorkout(id) {
-        const workout = calendar.workouts.find(
-            (item) => (item.id || item._id) === id
-        )
-
-        if (!workout) return
-
-        const today = localDateString()
-
-        if (!workout.completed && workout.date > today) {
-            return
+    function changeSession(draft) {
+        setSession(draft)
+        try {
+            if (draft) localStorage.setItem(sessionKey, JSON.stringify(draft))
+            else localStorage.removeItem(sessionKey)
+            setSessionStorageError('')
+        } catch {
+            setSessionStorageError('This browser could not store the draft for later.')
         }
+    }
 
-        const updatedWorkout = {
-            ...workout,
-            completed: !workout.completed,
+    function startWorkout(plan, scheduled = false) {
+        if (!session && plan?.completed) return
+        if (!session && scheduled && plan.date > localDateString()) return
+
+        if (!session) {
+            changeSession({
+                name: plan?.name || 'Workout',
+                category: plan?.category || 'Strength',
+                notes: plan?.notes?.slice(0, 280),
+                workoutId: scheduled ? plan._id : undefined,
+                oldId: scheduled && !plan._id ? plan.id : undefined,
+                from: currentPage,
+                startedAt: Date.now(),
+                exercises: (plan?.exercises || []).map(startExercise),
+            })
         }
+        navigate('workout')
+    }
 
-        return saveWorkout(updatedWorkout)
+    async function finishWorkout(draft) {
+        if (!draft.name.trim() || !readyToFinish(draft.exercises)) return
+        const start = new Date(draft.startedAt)
+        const time = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`
+        await saveWorkout({
+            _id: draft.workoutId,
+            name: draft.name.trim(),
+            category: draft.category,
+            notes: draft.notes,
+            date: localDateString(start),
+            time,
+            durationMin: Math.max(1, Math.min(1440, Math.round((Date.now() - draft.startedAt) / 60000))),
+            completed: true,
+            exercises: draft.exercises.map(({ name, exerciseId, trackingFormat, rows }) => ({
+                name,
+                exerciseId,
+                trackingFormat,
+                setLogs: rows.map((row) => setValues({ trackingFormat }, row)),
+            })),
+        })
+        if (draft.oldId) {
+            updateWorkouts(latestWorkouts.current.filter((workout) => workout.id !== draft.oldId))
+        }
+        changeSession(null)
+        navigate('progress')
     }
 
     function openCalendarForm() {
@@ -216,13 +274,30 @@ function UserPages({ user, onLogout }) {
         window.scrollTo(0, 0)
     }
 
+    if (currentPage === 'workout' && session) {
+        return (
+            <WorkoutPage
+                session={session}
+                storageError={sessionStorageError}
+                onChange={changeSession}
+                onBack={() => navigate(session.from)}
+                onDiscard={() => {
+                    navigate(session.from)
+                    changeSession(null)
+                }}
+                onFinish={finishWorkout}
+            />
+        )
+    }
+
     if (currentPage === 'calendar') {
         return (
             <CalendarPage
                 workouts={calendar.workouts}
                 onSaveWorkout={saveWorkout}
                 onDeleteWorkout={deleteWorkout}
-                onToggleWorkout={toggleWorkout}
+                onStartWorkout={(plan) => startWorkout(plan, true)}
+                onResumeWorkout={session ? () => navigate('workout') : undefined}
                 onNavigate={navigate}
                 storageError={calendar.error}
                 startWithForm={showCalendarForm}
@@ -248,6 +323,8 @@ function UserPages({ user, onLogout }) {
                 token={localStorage.getItem('token')}
                 onNavigate={navigate}
                 onUseRoutine={scheduleRoutine}
+                onStartRoutine={startWorkout}
+                inProgress={Boolean(session)}
             />
         )
     }
@@ -267,6 +344,9 @@ function UserPages({ user, onLogout }) {
             user={user}
             onNavigate={navigate}
             onAdd={openCalendarForm}
+            onStart={(plan) => startWorkout(plan, true)}
+            onStartEmpty={() => startWorkout()}
+            inProgress={Boolean(session)}
         />
     )
 }

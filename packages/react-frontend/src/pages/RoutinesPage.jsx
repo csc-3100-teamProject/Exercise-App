@@ -3,7 +3,7 @@ import './RoutinesPage.css'
 import BottomNav from '../components/BottomNav'
 import { EXERCISES, exerciseTargets, findExercise, trackingFields } from './exerciseLibrary'
 
-const API_URL = 'http://localhost:8000'
+import { API_URL } from '../apiConfig'
 
 const TEMPLATES = [
     {
@@ -170,7 +170,7 @@ function RoutineCard({ routine, expanded, onToggle, children }) {
     )
 }
 
-function RoutinesPage({ user, token, onNavigate, onUseRoutine }) {
+function RoutinesPage({ user, token, onNavigate, onUseRoutine, onStartRoutine, inProgress }) {
     const [data, setData] = useState({ items: [], error: '' })
     const [loading, setLoading] = useState(true)
 
@@ -363,6 +363,12 @@ function RoutinesPage({ user, token, onNavigate, onUseRoutine }) {
                     <p className="routines-note">Build a plan you can use again.</p>
                 </header>
 
+                {onStartRoutine && inProgress && (
+                    <button type="button" className="routines-primary" onClick={() => onStartRoutine()}>
+                        Resume workout
+                    </button>
+                )}
+
                 {(data.error || error) && (
                     <p className="routines-error" role="alert">{data.error || error}</p>
                 )}
@@ -471,6 +477,12 @@ function RoutinesPage({ user, token, onNavigate, onUseRoutine }) {
                                     <RoutineCard key={routine.id} routine={routine}
                                         expanded={expanded === routine.id}
                                         onToggle={() => toggleExercises(routine.id)}>
+                                        {onStartRoutine && !inProgress && (
+                                            <button type="button" className="routines-primary"
+                                                onClick={() => onStartRoutine(routine)}>
+                                                Start routine
+                                            </button>
+                                        )}
                                         <button type="button" className="routines-primary"
                                             disabled={!onUseRoutine} onClick={() => onUseRoutine(routine)}>
                                             Schedule in Calendar
@@ -512,6 +524,12 @@ function RoutinesPage({ user, token, onNavigate, onUseRoutine }) {
                                     <RoutineCard key={routine.id} routine={routine}
                                         expanded={expanded === routine.id}
                                         onToggle={() => toggleExercises(routine.id)}>
+                                        {onStartRoutine && !inProgress && (
+                                            <button type="button" className="routines-primary"
+                                                onClick={() => onStartRoutine(routine)}>
+                                                Start routine
+                                            </button>
+                                        )}
                                         <button type="button" className="routines-link"
                                             disabled={!!data.error} onClick={() => openForm(routine)}>
                                             Use template

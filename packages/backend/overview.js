@@ -1,3 +1,7 @@
+import { workoutVolume } from './workoutLogs.js'
+
+export { workoutVolume }
+
 // Pure helpers that turn a user's workouts into the home-page payload.
 // Dates are 'YYYY-MM-DD' strings; weeks run Monday to Sunday.
 
@@ -20,13 +24,6 @@ export function addDays(dateStr, n) {
 export function weekStart(dateStr) {
     const offset = (new Date(toUtc(dateStr)).getUTCDay() + 6) % 7
     return addDays(dateStr, -offset)
-}
-
-export function workoutVolume(workout) {
-    return workout.exercises.reduce(
-        (sum, e) => sum + (e.sets || 0) * (e.reps || 0) * (e.weight || 0),
-        0
-    )
 }
 
 export function streaks(completed, goal, currentWeek) {

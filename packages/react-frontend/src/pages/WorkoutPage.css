@@ -1,0 +1,86 @@
+.workout-session {
+    min-height: 100vh;
+    padding: 28px 16px;
+    background: #080a0d;
+    color: #f5f7fa;
+    font-family: Inter, Arial, sans-serif;
+    box-sizing: border-box;
+}
+
+.workout-session-content {
+    max-width: 480px;
+    margin: auto;
+    display: grid;
+    gap: 14px;
+}
+
+.workout-session h1,
+.workout-session h2,
+.workout-session p {
+    margin: 0;
+}
+
+.workout-session h1 { font-size: 24px; }
+.workout-session h2 { font-size: 18px; }
+.workout-session p,
+.workout-session legend { color: #a9b1bd; }
+
+.workout-session-header,
+.session-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.workout-session-header { justify-content: space-between; }
+
+.session-card {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid #232a33;
+    border-radius: 14px;
+    background: #12161b;
+}
+
+.session-card fieldset {
+    min-width: 0;
+    margin: 0;
+    border: 1px solid #39414b;
+    border-radius: 8px;
+}
+
+.session-set-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.session-set-fields label { flex: 1 1 100px; }
+.workout-session label { display: grid; gap: 5px; font-size: 14px; }
+
+.workout-session button,
+.workout-session select,
+.workout-session input {
+    box-sizing: border-box;
+    padding: 9px;
+    border: 1px solid #39414b;
+    border-radius: 7px;
+    background: #1c232c;
+    color: inherit;
+    font: inherit;
+}
+
+.workout-session input,
+.workout-session select { width: 100%; color-scheme: dark; }
+.workout-session button { cursor: pointer; }
+.workout-session button:disabled { opacity: 0.55; cursor: default; }
+.workout-session :focus-visible { outline: 2px solid #c6f35c; outline-offset: 2px; }
+.workout-session .session-primary { background: #c6f35c; color: #080a0d; }
+.workout-session .session-error { color: #ff8b8b; }
+
+.logged-sets { margin: 10px 0; font-size: 13px; }
+.logged-sets summary { cursor: pointer; margin-bottom: 6px; }
+.logged-sets ol { padding-left: 20px; }
