@@ -245,6 +245,7 @@ function UserPages({ user, onLogout }) {
         return (
             <RoutinesPage
                 user={user}
+                token={localStorage.getItem('token')}
                 onNavigate={navigate}
                 onUseRoutine={scheduleRoutine}
             />

@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './RoutinesPage.css'
 import BottomNav from '../components/BottomNav'
 import { EXERCISES, exerciseTargets, findExercise, trackingFields } from './exerciseLibrary'
+
+const API_URL = 'http://localhost:8000'
 
 const TEMPLATES = [
     {
@@ -32,6 +34,33 @@ const TEMPLATES = [
 ]
 
 const CATEGORIES = ['Strength', 'Cardio', 'Mobility']
+
+async function routineRequest(url, token, options = {}) {
+    const response = await fetch(`${API_URL}${url}`, {
+        ...options,
+        headers: {
+            Authorization: `Bearer ${token}`,
+            ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+            ...options.headers,
+        },
+    })
+
+    if (!response.ok) {
+        const message = await response.text()
+        throw new Error(message || 'Routine request failed')
+    }
+
+    if (response.status === 204) return null
+
+    return response.json()
+}
+
+function formatRoutine(routine) {
+    return {
+        ...routine,
+        id: String(routine._id),
+    }
+}
 
 function editExercise(exercise) {
     const match = findExercise(exercise.name)
@@ -106,25 +135,6 @@ function routineError(routine) {
     return ''
 }
 
-function readRoutines(key) {
-    try {
-        const items = JSON.parse(localStorage.getItem(key) || '[]')
-        if (
-            !Array.isArray(items) ||
-            !items.every((item) => item && typeof item.id === 'string' && item.id && !routineError(item)) ||
-            new Set(items.map((item) => item.id)).size !== items.length
-        ) {
-            throw new Error('Invalid routines')
-        }
-        return { items, error: '' }
-    } catch {
-        return {
-            items: [],
-            error: 'Could not load your saved routines. Your saved data was kept.',
-        }
-    }
-}
-
 function RoutineCard({ routine, expanded, onToggle, children }) {
     return (
         <article className="routine-card" aria-label={routine.name}>
@@ -160,9 +170,52 @@ function RoutineCard({ routine, expanded, onToggle, children }) {
     )
 }
 
-function RoutinesPage({ user, onNavigate, onUseRoutine }) {
-    const storageKey = `formflow-routines-${user.id}`
-    const [data, setData] = useState(() => readRoutines(storageKey))
+function RoutinesPage({ user, token, onNavigate, onUseRoutine }) {
+    const [data, setData] = useState({ items: [], error: '' })
+    const [loading, setLoading] = useState(true)
+
+    useEffect(() => {
+        let active = true
+
+        async function loadRoutines() {
+            setLoading(true)
+            setData({ items: [], error: '' })
+
+            try {
+                const routines = await routineRequest(
+                    `/users/${user.id}/routines`,
+                    token
+                )
+
+                if (active) {
+                    setData({
+                        items: routines.map(formatRoutine),
+                        error: '',
+                    })
+                }
+            } catch (error) {
+                if (active) {
+                    setData({
+                        items: [],
+                        error: error.message || 'Could not load routines.',
+                    })
+                }
+            } finally {
+                if (active) setLoading(false)
+            }
+        }
+
+        if (user?.id && token) {
+            loadRoutines()
+        } else {
+            setLoading(false)
+            setData({ items: [], error: 'Please log in to view routines.' })
+        }
+
+        return () => {
+            active = false
+        }
+    }, [user?.id, token])
     const [expanded, setExpanded] = useState('')
     const [form, setForm] = useState(null)
     const [deletingId, setDeletingId] = useState('')
@@ -217,52 +270,73 @@ function RoutinesPage({ user, onNavigate, onUseRoutine }) {
         setError('')
     }
 
-    function storeRoutines(items) {
-        try {
-            localStorage.setItem(storageKey, JSON.stringify(items))
-            setData({ items, error: '' })
-            return true
-        } catch {
-            setError('Could not save your routines in this browser.')
-            return false
-        }
-    }
-
-    function saveRoutine(event) {
+    async function saveRoutine(event) {
         event.preventDefault()
+
         const routine = {
-            ...form,
             name: form.name.trim(),
+            category: form.category,
             durationMin: optionalNumber(form.durationMin),
             notes: form.notes.trim(),
             exercises: form.exercises.map(saveExercise),
         }
+
         const problem = routineError(routine)
         if (problem) {
             setError(problem)
             return
         }
 
-        routine.id = form.id || crypto.randomUUID()
-        const items = form.id
-            ? data.items.map((item) => item.id === routine.id ? routine : item)
-            : [...data.items, routine]
-        if (!storeRoutines(items)) return
+        const editing = Boolean(form.id)
+        const url = editing
+            ? `/users/${user.id}/routines/${form.id}`
+            : `/users/${user.id}/routines`
 
-        setForm(null)
-        setSearch('')
-        setError('')
-        setMessage(form.id ? 'Routine updated.' : 'Routine saved.')
+        try {
+            const saved = formatRoutine(
+                await routineRequest(url, token, {
+                    method: editing ? 'PUT' : 'POST',
+                    body: JSON.stringify(routine),
+                })
+            )
+
+            setData((current) => ({
+                ...current,
+                items: editing
+                    ? current.items.map((item) =>
+                          item.id === saved.id ? saved : item
+                      )
+                    : [saved, ...current.items],
+            }))
+
+            setForm(null)
+            setSearch('')
+            setError('')
+            setMessage(editing ? 'Routine updated.' : 'Routine saved.')
+        } catch (error) {
+            setError(error.message || 'Could not save routine.')
+        }
     }
 
-    function deleteRoutine(id) {
+    async function deleteRoutine(id) {
         setMessage('')
-        if (!storeRoutines(data.items.filter((routine) => routine.id !== id))) {
-            return
+
+        try {
+            await routineRequest(`/users/${user.id}/routines/${id}`, token, {
+                method: 'DELETE',
+            })
+
+            setData((current) => ({
+                ...current,
+                items: current.items.filter((routine) => routine.id !== id),
+            }))
+
+            setDeletingId('')
+            setError('')
+            setMessage('Routine deleted.')
+        } catch (error) {
+            setError(error.message || 'Could not delete routine.')
         }
-        setDeletingId('')
-        setError('')
-        setMessage('Routine deleted.')
     }
 
     function toggleExercises(id) {
@@ -379,6 +453,7 @@ function RoutinesPage({ user, onNavigate, onUseRoutine }) {
                     <>
                         <section aria-labelledby="saved-heading">
                             <h2 id="saved-heading">Your routines</h2>
+                            {loading && <p className="routines-note">Loading routines...</p>}
                             {data.items.length > 0 && (
                                 <label className="routine-search">
                                     Search routines
@@ -386,7 +461,7 @@ function RoutinesPage({ user, onNavigate, onUseRoutine }) {
                                         onChange={(event) => setSearch(event.target.value)} />
                                 </label>
                             )}
-                            {!data.error && visibleRoutines.length === 0 && (
+                            {!loading && !data.error && visibleRoutines.length === 0 && (
                                 <p className="routines-note">
                                     {query ? 'No routines match your search.' : 'No saved routines yet.'}
                                 </p>

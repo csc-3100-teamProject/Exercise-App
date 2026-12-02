@@ -428,6 +428,109 @@ app.delete(
     }
 )
 
+app.get(
+    '/users/:id/routines',
+    functions.authenticateUser,
+    ownerOnly,
+    async (req, res) => {
+        try {
+            const routines = await functions.findRoutines(req.params.id)
+            return res.status(200).json(routines)
+        } catch (error) {
+            return res.status(500).send('Unable to get routines')
+        }
+    }
+)
+
+app.post(
+    '/users/:id/routines',
+    functions.authenticateUser,
+    ownerOnly,
+    async (req, res) => {
+        try {
+            const routine = await functions.addRoutine(
+                req.params.id,
+                req.body ?? {}
+            )
+
+            if (!routine) {
+                return res.status(404).send('User not found')
+            }
+
+            return res.status(201).json(routine)
+        } catch (error) {
+            if (
+                error.name === 'ValidationError' ||
+                error.name === 'CastError'
+            ) {
+                return res.status(400).send(error.message)
+            }
+
+            return res.status(500).send('Unable to create routine')
+        }
+    }
+)
+
+app.put(
+    '/users/:id/routines/:routineId',
+    functions.authenticateUser,
+    ownerOnly,
+    async (req, res) => {
+        if (!mongoose.isValidObjectId(req.params.routineId)) {
+            return res.status(404).send('Routine not found')
+        }
+
+        try {
+            const routine = await functions.updateRoutine(
+                req.params.id,
+                req.params.routineId,
+                req.body ?? {}
+            )
+
+            if (!routine) {
+                return res.status(404).send('Routine not found')
+            }
+
+            return res.status(200).json(routine)
+        } catch (error) {
+            if (
+                error.name === 'ValidationError' ||
+                error.name === 'CastError'
+            ) {
+                return res.status(400).send(error.message)
+            }
+
+            return res.status(500).send('Unable to update routine')
+        }
+    }
+)
+
+app.delete(
+    '/users/:id/routines/:routineId',
+    functions.authenticateUser,
+    ownerOnly,
+    async (req, res) => {
+        if (!mongoose.isValidObjectId(req.params.routineId)) {
+            return res.status(404).send('Routine not found')
+        }
+
+        try {
+            const routine = await functions.deleteRoutine(
+                req.params.id,
+                req.params.routineId
+            )
+
+            if (!routine) {
+                return res.status(404).send('Routine not found')
+            }
+
+            return res.status(204).send()
+        } catch (error) {
+            return res.status(500).send('Unable to delete routine')
+        }
+    }
+)
+
 async function startServer() {
     dotenv.config()
 

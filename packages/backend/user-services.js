@@ -6,6 +6,7 @@ import { buildProfile, displayName } from './profile.js'
 import bcrypt from 'bcrypt'
 import jwt from 'jsonwebtoken'
 import dotenv from 'dotenv'
+import routineModel from './routines.js'
 dotenv.config()
 
 function getUsers(username, email) {
@@ -413,6 +414,49 @@ async function removeFriend(id, friendId) {
     return result.deletedCount > 0 ? true : null
 }
 
+function routineFields(routine) {
+    return {
+        name: routine.name,
+        category: routine.category,
+        durationMin: routine.durationMin ?? undefined,
+        notes: routine.notes,
+        exercises: routine.exercises,
+    }
+}
+
+async function addRoutine(userId, routine) {
+    const user = await findUserById(userId)
+    if (!user) return null
+
+    return new routineModel({
+        ...routineFields(routine),
+        userId,
+    }).save()
+}
+
+function findRoutines(userId) {
+    return routineModel.find({ userId }).sort({ createdAt: -1 })
+}
+
+async function updateRoutine(userId, routineId, routine) {
+    const existingRoutine = await routineModel.findOne({
+        _id: routineId,
+        userId,
+    })
+
+    if (!existingRoutine) return null
+
+    existingRoutine.set(routineFields(routine))
+    return existingRoutine.save()
+}
+
+function deleteRoutine(userId, routineId) {
+    return routineModel.findOneAndDelete({
+        _id: routineId,
+        userId,
+    })
+}
+
 export default {
     getUsers,
     registerUser,
@@ -437,4 +481,8 @@ export default {
     answerFriendRequest,
     removeFriend,
     PROFILE_OPTIONS: { LEVELS, UNITS, EQUIPMENT },
+    addRoutine,
+    findRoutines,
+    updateRoutine,
+    deleteRoutine
 }
