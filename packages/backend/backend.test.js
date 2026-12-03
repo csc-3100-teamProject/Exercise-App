@@ -9,6 +9,13 @@ import request from 'supertest'
 
 let mongoServer
 
+const as = (user) => ({
+    Authorization: `Bearer ${jwt.sign(
+        { id: user._id.toString(), username: user.username },
+        process.env.TOKEN_SECRET
+    )}`,
+})
+
 beforeAll(async () => {
     process.env.TOKEN_SECRET ??= 'test-secret'
     mongoServer = await MongoMemoryServer.create()
@@ -32,9 +39,10 @@ test('Testing Post function for creating user in system', async () => {
         username: 'Jacky',
         email: 'Yesman666@gmail.com',
         password: '123456789',
+        acceptedTerms: true,
     })
     expect(response.status).toBe(201)
-    const result = await User.findOne({ email: 'Yesman666@gmail.com' })
+    const result = await User.findOne({ email: 'yesman666@gmail.com' })
     expect(result.username).toBe('Jacky')
     expect(result.weeklyGoal).toBe(5)
     expect(result.password).not.toBe('123456789')
@@ -50,6 +58,7 @@ test('Testing Post function for duplicate user in system', async () => {
         username: 'Jacky',
         email: 'Yesman666@gmail.com',
         password: '123456789',
+        acceptedTerms: true,
     })
     expect(response.status).toBe(409)
 })
@@ -96,6 +105,7 @@ test('Signup ignores extra fields like weeklyGoal', async () => {
         username: 'Jacky',
         email: 'a@b.com',
         password: '123456789',
+        acceptedTerms: true,
         weeklyGoal: 99,
     })
     const result = await User.findOne({ email: 'a@b.com' })
@@ -118,11 +128,12 @@ test('Signup then login works end to end', async () => {
     await request(app).post('/users').send({
         username: 'Sam',
         email: 'sam@example.com',
-        password: 'pw12345',
+        password: 'pw123456',
+        acceptedTerms: true,
     })
     const response = await request(app)
         .post('/auth/login')
-        .send({ email: 'sam@example.com', password: 'pw12345' })
+        .send({ email: 'sam@example.com', password: 'pw123456' })
     expect(response.status).toBe(200)
     expect(response.body.username).toBe('Sam')
     expect(response.body.id).toBeDefined()
@@ -137,26 +148,35 @@ test("Testing GET '/users/:id' when it exist", async () => {
     })
     const response = await request(app)
         .get(`/users/${testUser._id}`)
+        .set(as(testUser))
         .expect(200)
     expect(response.body.username).toBe('testUser')
 })
 
 test("Testing GET '/users/:id' when doesn't it exist", async () => {
+    // A valid token for an account that has since been deleted.
     const nonexistentId = '68fa1b2c3d4e5f6789012345'
     const response = await request(app)
         .get(`/users/${nonexistentId}`)
+        .set(as({ _id: nonexistentId, username: 'gone' }))
         .expect(404)
     expect(response.text).toBe('User not found')
 })
 
 test("Testing GET '/users/' when it exist", async () => {
-    await User.create({
+    const testUser = await User.create({
         username: 'testUser',
         email: 'test@example.com',
         password: 'hashedPassword',
     })
-    const response = await request(app).get(`/users?name=testUser`).expect(200)
-    expect(response.body.username).toBe('testUser')
+    const response = await request(app)
+        .get(`/users?name=testUser`)
+        .set(as(testUser))
+        .expect(200)
+    expect(response.body).toEqual([
+        expect.objectContaining({ username: 'testUser' }),
+    ])
+    expect(response.body[0].email).toBeUndefined()
 })
 
 test('Testing GET /users/:id/workouts returns that user’s workouts', async () => {

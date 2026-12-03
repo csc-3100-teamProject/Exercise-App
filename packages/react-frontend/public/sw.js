@@ -1,6 +1,7 @@
 // FormFlow service worker: keeps the app shell available offline and makes
-// the app installable. API requests (another origin) are never cached.
-const CACHE = 'formflow-v1'
+// the app installable. Only the app shell and built files are cached; API
+// responses never are.
+const CACHE = 'formflow-v2'
 const SHELL = [
     '/',
     '/manifest.webmanifest',
@@ -31,16 +32,20 @@ self.addEventListener('fetch', (event) => {
     if (request.method !== 'GET' || url.origin !== self.location.origin) return
 
     // Pages: use the network so a new version shows up, and fall back to the
-    // cached shell when offline.
+    // cache when offline. Only the app itself (/) is stored as the shell.
     if (request.mode === 'navigate') {
         event.respondWith(
             fetch(request)
                 .then((response) => {
-                    const copy = response.clone()
-                    caches.open(CACHE).then((cache) => cache.put('/', copy))
+                    if (url.pathname === '/' && response.ok) {
+                        const copy = response.clone()
+                        caches.open(CACHE).then((cache) => cache.put('/', copy))
+                    }
                     return response
                 })
-                .catch(() => caches.match('/'))
+                .catch(() => caches.match(url.pathname === '/' ? '/' : request).then(
+                    (cached) => cached || caches.match('/')
+                ))
         )
         return
     }

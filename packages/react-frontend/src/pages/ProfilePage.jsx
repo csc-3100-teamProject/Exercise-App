@@ -589,6 +589,127 @@ function EditProfile({ user, userId, onSaved, onCancel }) {
     )
 }
 
+// Download a copy of everything stored, see the privacy policy, or delete the
+// account after typing DELETE to confirm.
+function AccountData({ userId, onDeleted }) {
+    const [confirming, setConfirming] = useState(false)
+    const [confirmText, setConfirmText] = useState('')
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState('')
+
+    async function download() {
+        setError('')
+        setBusy(true)
+        try {
+            const response = await fetch(`${API}/users/${userId}/export`, {
+                headers: authHeaders(),
+            })
+            if (!response.ok) throw new Error()
+            const url = URL.createObjectURL(await response.blob())
+            const link = document.createElement('a')
+            link.href = url
+            link.download = 'formflow-data.json'
+            document.body.append(link)
+            link.click()
+            link.remove()
+            setTimeout(() => URL.revokeObjectURL(url), 1000)
+        } catch {
+            setError('Could not download your data. Please try again.')
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    async function deleteAccount() {
+        setError('')
+        setBusy(true)
+        try {
+            const response = await fetch(`${API}/users/${userId}`, {
+                method: 'DELETE',
+                headers: authHeaders(),
+            })
+            if (!response.ok && response.status !== 404) throw new Error()
+            onDeleted()
+        } catch {
+            setError('Could not delete your account. Please try again.')
+            setBusy(false)
+        }
+    }
+
+    return (
+        <section className="account-data" aria-labelledby="account-data-title">
+            <h2 id="account-data-title">Your data</h2>
+            <button
+                type="button"
+                className="account-button"
+                disabled={busy}
+                onClick={download}
+            >
+                Download my data
+            </button>
+            <a className="account-link" href="/privacy.html" target="_blank" rel="noopener">
+                Privacy Policy
+            </a>
+
+            {!confirming ? (
+                <button
+                    type="button"
+                    className="account-button account-delete"
+                    disabled={busy}
+                    onClick={() => setConfirming(true)}
+                >
+                    Delete account
+                </button>
+            ) : (
+                <div className="delete-confirm" role="group" aria-label="Confirm account deletion">
+                    <p>
+                        This permanently deletes your account, workouts, routines and
+                        friend connections. It cannot be undone.
+                    </p>
+                    <label htmlFor="delete-confirm-input">
+                        Type DELETE to confirm
+                    </label>
+                    <input
+                        id="delete-confirm-input"
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        value={confirmText}
+                        disabled={busy}
+                        onChange={(event) => setConfirmText(event.target.value)}
+                    />
+                    <div className="delete-confirm-actions">
+                        <button
+                            type="button"
+                            className="account-button"
+                            disabled={busy}
+                            onClick={() => {
+                                setConfirming(false)
+                                setConfirmText('')
+                            }}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            className="account-button account-delete"
+                            disabled={busy || confirmText.trim() !== 'DELETE'}
+                            onClick={deleteAccount}
+                        >
+                            {busy ? 'Deleting...' : 'Delete my account'}
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {error && (
+                <p className="form-error" role="alert">
+                    {error}
+                </p>
+            )}
+        </section>
+    )
+}
+
 function ProfilePage({ user, onNavigate, onLogout }) {
     const [profile, setProfile] = useState(null)
     const [error, setError] = useState('')
@@ -680,6 +801,15 @@ function ProfilePage({ user, onNavigate, onLogout }) {
                         <Feed
                             feed={profile.feed}
                             onFindFriends={() => setTab('friends')}
+                        />
+                        <AccountData
+                            userId={user.id}
+                            onDeleted={() => {
+                                // Remove what this device kept for the account too.
+                                localStorage.removeItem(`formflow-workouts-${user.id}`)
+                                localStorage.removeItem(`formflow-active-workout-${user.id}`)
+                                onLogout()
+                            }}
                         />
                         <button
                             type="button"
