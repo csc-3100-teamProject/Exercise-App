@@ -4,15 +4,36 @@ import cors from 'cors'
 import functions from './user-services.js'
 import mongoose from 'mongoose'
 import dotenv from 'dotenv'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const app = express()
 
 app.use(cors())
 app.use(express.json())
 
-app.get('/', (req, res) => {
-    res.send('Welcome to Exercise App Backend')
-})
+// The deploy copies the built React app into ./public. When it is there, the
+// API also serves the app, so one HTTPS address is both the site and the API.
+const webApp = fileURLToPath(new URL('./public', import.meta.url))
+if (fs.existsSync(path.join(webApp, 'index.html'))) {
+    app.use(
+        express.static(webApp, {
+            setHeaders(res, file) {
+                // Built assets have a content hash in their names.
+                if (file.includes(`${path.sep}assets${path.sep}`)) {
+                    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+                } else {
+                    res.setHeader('Cache-Control', 'no-cache')
+                }
+            },
+        })
+    )
+} else {
+    app.get('/', (req, res) => {
+        res.send('Welcome to Exercise App Backend')
+    })
+}
 
 app.get('/users', (req, res) => {
     const username = req.query.name
@@ -439,7 +460,7 @@ app.get(
         try {
             const routines = await functions.findRoutines(req.params.id)
             return res.status(200).json(routines)
-        } catch (error) {
+        } catch {
             return res.status(500).send('Unable to get routines')
         }
     }
@@ -528,7 +549,7 @@ app.delete(
             }
 
             return res.status(204).send()
-        } catch (error) {
+        } catch {
             return res.status(500).send('Unable to delete routine')
         }
     }

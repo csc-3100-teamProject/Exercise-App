@@ -1,3 +1,5 @@
+import BottomNav from '../components/BottomNav'
+import QuickLogSheet from '../components/QuickLogSheet'
 import './OverviewPage.css'
 import { useEffect, useState } from 'react'
 import { API_URL as API } from '../apiConfig'
@@ -50,47 +52,6 @@ function planSummary(plan) {
     return `${count} workout${plan.length === 1 ? '' : 's'}${time}`
 }
 
-function Icon({ name }) {
-    const paths = {
-        home: (
-            <path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
-        ),
-        calendar: (
-            <>
-                <rect x="3" y="4" width="18" height="17" rx="2" />
-                <path d="M3 9h18M8 2v4M16 2v4" />
-            </>
-        ),
-        routines: (
-            <>
-                <rect x="4" y="3" width="16" height="18" rx="2" />
-                <path d="M8 8h8M8 12h8M8 16h5" />
-            </>
-        ),
-        progress: <path d="M4 20V10M9 20V4M14 20v-8M19 20V8M2 20h20" />,
-        profile: (
-            <>
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4 21a8 8 0 0 1 16 0" />
-            </>
-        ),
-    }
-    return (
-        <svg
-            viewBox="0 0 24 24"
-            width="24"
-            height="24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-        >
-            {paths[name]}
-        </svg>
-    )
-}
 
 function WeekStrip({ week }) {
     return (
@@ -113,15 +74,18 @@ function WeekStrip({ week }) {
     )
 }
 
-function WorkoutCard({ workout, onStart }) {
+function WorkoutCard({ workout, onStart, active, onResume }) {
     const shown = workout.exercises.slice(0, MAX_EXERCISES_SHOWN)
     const hidden = workout.exercises.length - shown.length
     const time = formatTime(workout.time)
 
     return (
-        <article className="workout-card">
+        <article className={`workout-card${active ? ' workout-card-active' : ''}`}>
             <div className="workout-card-top">
-                <span className="workout-category">{workout.category}</span>
+                <span className="workout-tags">
+                    <span className="workout-category">{workout.category}</span>
+                    {active && <span className="workout-status">In progress</span>}
+                </span>
                 <span className="workout-menu" aria-hidden="true">
                     •••
                 </span>
@@ -154,7 +118,11 @@ function WorkoutCard({ workout, onStart }) {
                 </ul>
             )}
 
-            {onStart && (
+            {active ? (
+                <button type="button" className="secondary-button" onClick={onResume}>
+                    Resume workout
+                </button>
+            ) : onStart && (
                 <button type="button" className="start-workout" onClick={() => onStart(workout)}>
                     Start workout
                 </button>
@@ -343,17 +311,21 @@ function VolumeCard({ volume }) {
     )
 }
 
-const NAV_ITEMS = [
-    ['home', 'Overview'],
-    ['calendar', 'Calendar'],
-    ['routines', 'Routines'],
-    ['progress', 'Progress'],
-    ['profile', 'Profile'],
-]
 
-function OverviewPage({ user, onStart, onAdd, onNavigate, onStartEmpty, inProgress }) {
+function OverviewPage({
+    user,
+    onStart,
+    onNavigate,
+    onStartEmpty,
+    onResume,
+    onQuickLog,
+    inProgress,
+    activeWorkoutId,
+}) {
     const [overview, setOverview] = useState(null)
     const [error, setError] = useState('')
+    const [quickLog, setQuickLog] = useState(false)
+    const [reload, setReload] = useState(0)
 
     useEffect(() => {
         const controller = new AbortController()
@@ -374,7 +346,7 @@ function OverviewPage({ user, onStart, onAdd, onNavigate, onStartEmpty, inProgre
                 }
             })
         return () => controller.abort()
-    }, [user.id])
+    }, [user.id, reload])
 
     const username = overview?.user.username ?? user.username
     const today = parseDate(overview?.today ?? localDateString())
@@ -399,18 +371,12 @@ function OverviewPage({ user, onStart, onAdd, onNavigate, onStartEmpty, inProgre
                     <button
                         type="button"
                         className="add-button"
-                        aria-label="Add workout"
-                        onClick={() => onAdd?.()}
+                        aria-label="Quick log a workout"
+                        onClick={() => setQuickLog(true)}
                     >
                         +
                     </button>
                 </header>
-
-                {onStartEmpty && (
-                    <button type="button" className="start-workout" onClick={onStartEmpty}>
-                        {inProgress ? 'Resume workout' : 'Start empty workout'}
-                    </button>
-                )}
 
                 {error && (
                     <p className="form-error" role="alert">
@@ -443,9 +409,23 @@ function OverviewPage({ user, onStart, onAdd, onNavigate, onStartEmpty, inProgre
                                 <WorkoutCard
                                     key={workout.id}
                                     workout={workout}
+                                    active={inProgress && activeWorkoutId === workout.id}
+                                    onResume={onResume}
                                     onStart={inProgress ? undefined : onStart}
                                 />
                             ))}
+                            {(onStartEmpty || inProgress) &&
+                                !overview.todaysPlan.some(
+                                    (workout) => inProgress && activeWorkoutId === workout.id
+                                ) && (
+                                <button
+                                    type="button"
+                                    className="secondary-button"
+                                    onClick={inProgress ? onResume : onStartEmpty}
+                                >
+                                    {inProgress ? 'Resume workout' : 'Start empty workout'}
+                                </button>
+                            )}
                         </section>
 
                         <RecentActivity activity={overview.recentActivity} />
@@ -456,22 +436,17 @@ function OverviewPage({ user, onStart, onAdd, onNavigate, onStartEmpty, inProgre
                 )}
             </div>
 
-            <nav className="bottom-nav" aria-label="Main">
-                {NAV_ITEMS.map(([icon, label]) => (
-                    <button
-                        key={label}
-                        type="button"
-                        className={label === 'Overview' ? 'nav-active' : ''}
-                        aria-current={label === 'Overview' ? 'page' : undefined}
-                        onClick={() => {
-                            onNavigate(label.toLowerCase())
-                        }}
-                    >
-                        <Icon name={icon} />
-                        <span>{label}</span>
-                    </button>
-                ))}
-            </nav>
+            {quickLog && (
+                <QuickLogSheet
+                    onClose={() => setQuickLog(false)}
+                    onSave={async (workout) => {
+                        await onQuickLog(workout)
+                        setReload((count) => count + 1)
+                    }}
+                />
+            )}
+
+            <BottomNav active="overview" onNavigate={onNavigate} />
         </main>
     )
 }

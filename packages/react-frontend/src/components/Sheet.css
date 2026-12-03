@@ -1,0 +1,265 @@
+/* Bottom sheet used by Quick log, Schedule workout and Create routine. */
+
+.sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0 12px calc(12px + env(safe-area-inset-bottom));
+    background: rgba(4, 5, 7, 0.55);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+.sheet {
+    width: 100%;
+    max-width: 480px;
+    max-height: calc(100vh - 48px);
+    max-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 28px 24px 24px;
+    display: grid;
+    gap: 10px;
+    background: #14181e;
+    border: 1px solid #262d36;
+    border-radius: 28px;
+    color: #f5f7fa;
+    font-family: Inter, -apple-system, 'Segoe UI', Arial, sans-serif;
+    box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.sheet * {
+    box-sizing: border-box;
+}
+
+.sheet h2,
+.sheet h3,
+.sheet p {
+    margin: 0;
+}
+
+.sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+.sheet .sheet-header h2 {
+    font-size: 30px;
+    font-weight: 500;
+    letter-spacing: -0.5px;
+}
+
+.sheet-close {
+    width: 48px;
+    height: 48px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    background: #181d24;
+    color: #c4cad3;
+    border: 1px solid #2a313b;
+    border-radius: 14px;
+    cursor: pointer;
+}
+
+.sheet label,
+.sheet-label {
+    margin-top: 6px;
+    color: #8b95a3;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.sheet input,
+.sheet select,
+.sheet textarea {
+    width: 100%;
+    min-width: 0;
+    padding: 16px 18px;
+    background: #1c212a;
+    color: #f5f7fa;
+    border: 1px solid #262d36;
+    border-radius: 14px;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    color-scheme: dark;
+}
+
+.sheet textarea {
+    min-height: 100px;
+    resize: vertical;
+    font-weight: 500;
+}
+
+.sheet input::placeholder,
+.sheet textarea::placeholder {
+    color: #6c7583;
+    font-weight: 500;
+}
+
+.sheet select {
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, #c4cad3 50%),
+        linear-gradient(135deg, #c4cad3 50%, transparent 50%);
+    background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+}
+
+.sheet input:focus-visible,
+.sheet select:focus-visible,
+.sheet textarea:focus-visible,
+.sheet button:focus-visible {
+    outline: 2px solid #c6f35c;
+    outline-offset: 2px;
+}
+
+.sheet-section-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-top: 14px;
+}
+
+.sheet .sheet-section-header h3 {
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.sheet-section-header span {
+    color: #8b95a3;
+    font-size: 12px;
+}
+
+.sheet-exercise {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+    background: #181d24;
+    border: 1px solid #262d36;
+    border-radius: 18px;
+}
+
+.sheet-exercise-top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.sheet-exercise-number {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    background: #1b260d;
+    color: #c6f35c;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.sheet .sheet-exercise-name {
+    flex: 1;
+    padding: 6px 0;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    font-size: 16px;
+}
+
+.sheet-remove {
+    flex: none;
+    padding: 4px;
+    background: none;
+    color: #8b95a3;
+    border: 0;
+    cursor: pointer;
+}
+
+.sheet-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.sheet-fields label {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.sheet-fields input {
+    padding: 12px 14px;
+}
+
+.sheet-add {
+    padding: 16px;
+    background: #1b230f;
+    color: #c6f35c;
+    border: 1px dashed #4b5e22;
+    border-radius: 14px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.sheet-submit {
+    margin-top: 18px;
+    padding: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: #c6f35c;
+    color: #080a0d;
+    border: 0;
+    border-radius: 14px;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 8px 28px rgba(198, 243, 92, 0.15);
+}
+
+.sheet button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.sheet-error {
+    color: #ff8b8b;
+    font-size: 13px;
+}
+
+.sheet-note {
+    color: #8b95a3;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+@media (max-width: 380px) {
+    .sheet {
+        padding: 22px 16px 18px;
+    }
+
+    .sheet-fields {
+        gap: 8px;
+    }
+}
+
+fieldset.sheet-exercise {
+    margin: 0;
+    min-width: 0;
+}

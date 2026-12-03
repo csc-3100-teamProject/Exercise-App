@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import ProgressPage from './ProgressPage'
 
+jest.mock('../apiConfig', () => ({ API_URL: 'http://localhost:8000' }))
+
 const workout = {
     id: 'w1',
     name: 'Leg day',
@@ -44,9 +46,11 @@ test('Testing monthly totals include only completed workouts through today', () 
 
     const summary = within(screen.getByRole('region', { name: 'Monthly training summary' }))
     expect(summary.getByText('Workouts').nextElementSibling.textContent).toBe('2')
-    expect(summary.getByText('Training days').nextElementSibling.textContent).toBe('1')
-    expect(summary.getByText('75 recorded minutes')).toBeTruthy()
-    expect(summary.getByText((2400).toLocaleString() + ' lb')).toBeTruthy()
+    expect(summary.getByText('+1 vs last month')).toBeTruthy()
+    // 75 minutes this month against 30 minutes in October.
+    expect(summary.getByText('Training time').nextElementSibling.textContent).toBe('1.3h')
+    expect(summary.getByText('+150% vs last month')).toBeTruthy()
+    expect(summary.getByText('Total volume').nextElementSibling.textContent).toBe('2.4k')
 
     const recent = within(screen.getByRole('region', { name: 'Completed workouts' }))
     expect(recent.getAllByRole('listitem')).toHaveLength(2)

@@ -31,7 +31,7 @@ test('Testing an empty calendar starts on today', () => {
     render(<CalendarPage />)
     const today = screen.getByRole('button', { current: 'date' })
     expect(today.getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('No workouts planned for this day.')).toBeTruthy()
+    expect(screen.getByText('Nothing planned')).toBeTruthy()
 })
 
 test('Testing month navigation across a year and returning to today', () => {
@@ -66,7 +66,7 @@ test('Testing scheduling a workout on the selected date', async () => {
     let savedWorkout = null
     render(<CalendarPage onSaveWorkout={value => { savedWorkout = value }} />)
     clickButton('Next month')
-    clickButton('+ Schedule workout')
+    clickButton('Schedule a workout')
     fireEvent.change(screen.getByLabelText('Workout name'), { target: { value: '  Run  ' } })
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Cardio' } })
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '07:30' } })
@@ -86,7 +86,7 @@ test('Testing a blank name is rejected and cancel does not save', () => {
     fireEvent.change(screen.getByLabelText('Workout name'), { target: { value: '   ' } })
     clickButton('Schedule workout')
     expect(screen.getByRole('alert').textContent).toBe('Enter a workout name.')
-    clickButton('Cancel')
+    clickButton('Close')
     expect(screen.queryByLabelText('Workout name')).toBeNull()
     expect(savedWorkout).toBeNull()
 })
@@ -103,26 +103,23 @@ test('Testing editing keeps the original workout ID', async () => {
     expect(savedWorkout.name).toBe('Leg day')
 })
 
-test('Testing a completed workout cannot be moved into the future', () => {
-    let savedWorkout = null
-    render(<CalendarPage workouts={[{ ...workout, completed: true }]} onSaveWorkout={value => { savedWorkout = value }} />)
-    clickButton('Edit')
-    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-01' } })
-    clickButton('Save changes')
-    expect(screen.getByRole('alert').textContent).toMatch(/mark this workout planned/i)
-    expect(savedWorkout).toBeNull()
+test('Testing a completed workout can be deleted but not edited or restarted', () => {
+    render(<CalendarPage workouts={[{ ...workout, completed: true }]} onStartWorkout={() => {}} />)
+    expect(screen.getByRole('heading', { name: 'Upper body' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Start workout' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy()
 })
 
 // Workout actions
-test('Testing completion is allowed today but disabled for a future workout', async () => {
-    let completedId = ''
+test('Testing a workout can be started today but not on a future date', () => {
+    let started = null
     const futureWorkout = { ...workout, id: 'w2', date: '2026-12-01' }
-    render(<CalendarPage workouts={[workout, futureWorkout]} onToggleWorkout={value => { completedId = value }} />)
-    clickButton('Mark complete')
-    await screen.findByText('Workout status updated.')
-    expect(completedId).toBe('w1')
+    render(<CalendarPage workouts={[workout, futureWorkout]} onStartWorkout={value => { started = value }} />)
+    clickButton('Start workout')
+    expect(started.id).toBe('w1')
     clickButton('Next month')
-    expect(screen.getByRole('button', { name: 'Mark complete' }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: 'Start workout' }).disabled).toBe(true)
 })
 
 test('Testing undo restores the workout that was deleted', async () => {

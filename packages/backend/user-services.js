@@ -110,7 +110,7 @@ async function addWorkout(userId, workout) {
     if (!user) return null
     const {
         name, category, date, time, durationMin, exercises, completed,
-        notes, distanceMi,
+        notes, distanceMi, effort,
     } = workout
     if (completed !== undefined && typeof completed !== 'boolean') {
         throw invalidWorkout('Completed must be true or false.')
@@ -128,6 +128,7 @@ async function addWorkout(userId, workout) {
         completedAt: isFinished ? new Date() : undefined,
         notes,
         distanceMi,
+        effort,
     }).save()
 }
 

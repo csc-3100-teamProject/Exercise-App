@@ -255,12 +255,6 @@ function UserPages({ user, onLogout }) {
         navigate('progress')
     }
 
-    function openCalendarForm() {
-        setRoutineDraft(null)
-        setShowCalendarForm(true)
-        setCurrentPage('calendar')
-        window.scrollTo(0, 0)
-    }
 
     function scheduleRoutine(routine) {
         setRoutineDraft({
@@ -309,6 +303,7 @@ function UserPages({ user, onLogout }) {
     if (currentPage === 'progress') {
         return (
             <ProgressPage
+                user={user}
                 workouts={calendar.workouts}
                 onNavigate={navigate}
                 storageError={calendar.error}
@@ -343,10 +338,12 @@ function UserPages({ user, onLogout }) {
         <OverviewPage
             user={user}
             onNavigate={navigate}
-            onAdd={openCalendarForm}
+            onQuickLog={saveWorkout}
             onStart={(plan) => startWorkout(plan, true)}
             onStartEmpty={() => startWorkout()}
+            onResume={() => navigate('workout')}
             inProgress={Boolean(session)}
+            activeWorkoutId={session?.workoutId}
         />
     )
 }

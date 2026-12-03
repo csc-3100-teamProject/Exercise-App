@@ -55,6 +55,7 @@ const WorkoutSchema = new mongoose.Schema(
         completed: { type: Boolean, default: false },
         completedAt: { type: Date },
         notes: { type: String, trim: true, maxlength: 280 },
+        effort: { type: String, enum: ['Easy', 'Moderate', 'Hard'] },
         distanceMi: { type: Number, min: 0 },
     },
     { collection: 'workouts_list' }
