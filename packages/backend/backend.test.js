@@ -1,6 +1,7 @@
 import User from './user.js'
 import workout from './workout.js'
 import mongoose from 'mongoose'
+import jwt from 'jsonwebtoken'
 import { MongoMemoryServer } from 'mongodb-memory-server'
 import { beforeAll, afterEach, afterAll, test, expect } from '@jest/globals'
 import app from './backend.js'
@@ -9,6 +10,7 @@ import request from 'supertest'
 let mongoServer
 
 beforeAll(async () => {
+    process.env.TOKEN_SECRET ??= 'test-secret'
     mongoServer = await MongoMemoryServer.create()
     // Connect the app's default connection to the in-memory server so tests
     // never touch the database named in MONGO_URI.
@@ -174,6 +176,10 @@ test('Testing GET /users/:id/workouts returns that user’s workouts', async () 
     })
     const response = await request(app)
         .get(`/users/${testUser._id}/workouts`)
+        .set(
+            'Authorization',
+            `Bearer ${jwt.sign({ id: testUser._id.toString() }, process.env.TOKEN_SECRET)}`
+        )
         .expect(200)
     expect(response.body[0]).toMatchObject({
         name: 'Leg Day',

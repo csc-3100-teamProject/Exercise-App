@@ -1,26 +1,60 @@
-import { afterEach, beforeEach, expect, test } from '@jest/globals'
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import RoutinesPage from './RoutinesPage'
 
+jest.mock('../apiConfig', () => ({ API_URL: 'http://localhost:8000' }))
+
 const user = { id: 'user-1' }
-const storageKey = 'formflow-routines-user-1'
 const routine = {
-    id: 'r1',
+    _id: 'r1',
     name: 'Leg day',
     category: 'Strength',
     durationMin: 45,
     exercises: [{ name: 'Squat', sets: 3, reps: 8, weight: 95 }],
 }
+const originalFetch = globalThis.fetch
 const originalScroll = window.scrollTo
+let server
+
+// An in-memory routines API that records every request.
+function fakeApi(routines = [], { failLoad = false } = {}) {
+    server = { routines: routines.map((item) => ({ ...item })), requests: [] }
+    globalThis.fetch = async (url, options = {}) => {
+        const method = options.method || 'GET'
+        const body = options.body ? JSON.parse(options.body) : undefined
+        server.requests.push({ method, url, body, auth: options.headers?.Authorization })
+        const reply = (data, status = 200) => ({
+            ok: true, status, json: async () => data, text: async () => '',
+        })
+        if (method === 'GET') {
+            if (failLoad) return { ok: false, status: 500, text: async () => 'Unable to get routines' }
+            return reply(server.routines)
+        }
+        if (method === 'POST') {
+            const saved = { ...body, _id: `r${server.routines.length + 2}` }
+            server.routines.push(saved)
+            return reply(saved, 201)
+        }
+        const id = url.split('/').pop()
+        if (method === 'PUT') {
+            const saved = { ...body, _id: id }
+            server.routines = server.routines.map((item) => (item._id === id ? saved : item))
+            return reply(saved)
+        }
+        server.routines = server.routines.filter((item) => item._id !== id)
+        return reply(null, 204)
+    }
+}
+
+const writes = () => server.requests.filter((request) => request.method !== 'GET')
 
 beforeEach(() => {
-    localStorage.clear()
     window.scrollTo = () => {}
 })
 
 afterEach(() => {
     cleanup()
-    localStorage.clear()
+    globalThis.fetch = originalFetch
     window.scrollTo = originalScroll
 })
 
@@ -28,188 +62,167 @@ function clickButton(name) {
     fireEvent.click(screen.getByRole('button', { name }))
 }
 
-function saveSampleRoutine() {
-    localStorage.setItem(storageKey, JSON.stringify([routine]))
-}
-
-function readSavedRoutines() {
-    return JSON.parse(localStorage.getItem(storageKey))
+async function renderPage(props = {}) {
+    render(<RoutinesPage user={user} token="test-token" {...props} />)
+    await screen.findByRole('button', { name: 'New routine' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
 // Starter templates and creating routines
-test('Testing a starter template shows and hides its exercises', () => {
-    render(<RoutinesPage user={user} />)
-    const upperBody = within(screen.getByRole('article', { name: 'Upper Body' }))
-
-    expect(screen.getByText('No saved routines yet.')).toBeTruthy()
-    fireEvent.click(upperBody.getByRole('button', { name: 'View exercises' }))
-    expect(upperBody.getByText('Barbell bench press')).toBeTruthy()
-    fireEvent.click(upperBody.getByRole('button', { name: 'Hide exercises' }))
-    expect(upperBody.queryByText('Barbell bench press')).toBeNull()
+test('Testing a starter template opens its exercises and returns to the list', async () => {
+    fakeApi()
+    await renderPage()
+    const template = within(screen.getByRole('article', { name: 'Upper Body' }))
+    fireEvent.click(template.getByRole('button', { name: 'View' }))
+    expect(screen.getByRole('heading', { name: 'Upper Body' })).toBeTruthy()
+    expect(screen.getByText('Barbell bench press')).toBeTruthy()
+    clickButton('‹ All routines')
+    expect(screen.getByRole('heading', { name: 'Routines' })).toBeTruthy()
 })
 
-test('Testing a new routine saves its exercises and loads again', () => {
-    const page = render(<RoutinesPage user={user} />)
-    clickButton('+ New routine')
-    fireEvent.change(screen.getByLabelText('Routine name'), {
-        target: { value: '  Leg day  ' },
-    })
-    fireEvent.change(screen.getByLabelText('Exercise name'), {
-        target: { value: 'Squat' },
-    })
-    fireEvent.change(screen.getByLabelText('Sets'), { target: { value: '3' } })
-    fireEvent.change(screen.getByLabelText('Load (lb)'), {
-        target: { value: '95.5' },
-    })
-    clickButton('+ Add exercise')
-    const second = within(screen.getByRole('group', { name: 'Exercise 2' }))
-    fireEvent.change(second.getByLabelText('Exercise name'), {
-        target: { value: 'Step-up' },
-    })
-    clickButton('Save routine')
+test('Testing a new routine is sent to the server and listed', async () => {
+    fakeApi()
+    await renderPage()
+    clickButton('New routine')
+    const dialog = within(screen.getByRole('dialog', { name: 'Create routine' }))
+    fireEvent.change(dialog.getByLabelText('Routine name'), { target: { value: '  Push day  ' } })
+    fireEvent.change(dialog.getByLabelText('Exercise name'), { target: { value: 'Push-up' } })
+    fireEvent.change(dialog.getByLabelText('Sets'), { target: { value: '3' } })
+    fireEvent.change(dialog.getByLabelText('Reps'), { target: { value: '12' } })
+    clickButton('Create routine')
 
-    expect(readSavedRoutines()[0]).toMatchObject({
-        name: 'Leg day',
-        exercises: [{ name: 'Squat', sets: 3, weight: 95.5 }, { name: 'Step-up' }],
+    expect(await screen.findByText('Routine saved.')).toBeTruthy()
+    expect(writes()).toHaveLength(1)
+    expect(writes()[0]).toMatchObject({
+        method: 'POST',
+        url: 'http://localhost:8000/users/user-1/routines',
+        auth: 'Bearer test-token',
+        body: { name: 'Push day', category: 'Strength', exercises: [{ name: 'Push-up', sets: 3, reps: 12 }] },
     })
-    expect(readSavedRoutines()[0].durationMin).toBeUndefined()
-
-    page.unmount()
-    render(<RoutinesPage user={user} />)
-    const saved = within(screen.getByRole('article', { name: 'Leg day' }))
-    fireEvent.click(saved.getByRole('button', { name: 'View exercises' }))
-    expect(saved.getByText('Step-up')).toBeTruthy()
+    expect(screen.getByRole('article', { name: 'Push day' })).toBeTruthy()
 })
 
-test('Testing a template is copied before editing and saving', () => {
-    render(<RoutinesPage user={user} />)
-    const upperBody = within(screen.getByRole('article', { name: 'Upper Body' }))
-    fireEvent.click(upperBody.getByRole('button', { name: 'Use template' }))
-    expect(screen.getByLabelText('Duration (minutes, optional)').value).toBe('45')
-    fireEvent.change(screen.getByLabelText('Routine name'), {
-        target: { value: 'My upper body routine' },
-    })
-    clickButton('Save routine')
+test('Testing a template is copied into a new routine', async () => {
+    fakeApi()
+    await renderPage()
+    clickButton('Use Cardio Session as a template')
+    expect(screen.getByLabelText('Routine name').value).toBe('Cardio Session')
+    clickButton('Create routine')
 
-    expect(readSavedRoutines()[0].name).toBe('My upper body routine')
-    expect(readSavedRoutines()[0].id).not.toBe('upper')
-    expect(screen.getByRole('article', { name: 'Upper Body' })).toBeTruthy()
+    expect(await screen.findByText('Routine saved.')).toBeTruthy()
+    expect(writes()[0]).toMatchObject({ method: 'POST', body: { name: 'Cardio Session', category: 'Cardio' } })
+    expect(screen.getAllByRole('article', { name: 'Cardio Session' })).toHaveLength(2)
 })
 
-test('Testing a blank exercise name prevents saving', () => {
-    render(<RoutinesPage user={user} />)
-    clickButton('+ New routine')
-    fireEvent.change(screen.getByLabelText('Routine name'), {
-        target: { value: 'Leg day' },
-    })
-    fireEvent.change(screen.getByLabelText('Exercise name'), {
-        target: { value: '   ' },
-    })
-    clickButton('Save routine')
-
+test('Testing a blank exercise name prevents saving', async () => {
+    fakeApi()
+    await renderPage()
+    clickButton('New routine')
+    fireEvent.change(screen.getByLabelText('Routine name'), { target: { value: 'Arms' } })
+    clickButton('Create routine')
     expect(screen.getByRole('alert').textContent).toBe('Enter a name for each exercise.')
-    expect(localStorage.getItem(storageKey)).toBeNull()
+    expect(writes()).toHaveLength(0)
 })
 
-// Managing saved routines
-test('Testing editing a routine keeps its original ID', () => {
-    saveSampleRoutine()
-    render(<RoutinesPage user={user} />)
-    clickButton('Edit')
-    fireEvent.change(screen.getByLabelText('Routine name'), {
-        target: { value: 'Heavy leg day' },
+// Saved routines
+test('Testing editing a routine updates it by its ID', async () => {
+    fakeApi([routine])
+    await renderPage()
+    clickButton('Edit Leg day')
+    expect(screen.getByRole('heading', { name: 'Edit routine' })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Routine name'), { target: { value: 'Leg day B' } })
+    clickButton('Save changes')
+
+    expect(await screen.findByText('Routine updated.')).toBeTruthy()
+    expect(writes()[0]).toMatchObject({
+        method: 'PUT',
+        url: 'http://localhost:8000/users/user-1/routines/r1',
+        body: { name: 'Leg day B', exercises: [{ name: 'Squat', sets: 3, reps: 8, weight: 95 }] },
     })
-    clickButton('Save routine')
-
-    expect(readSavedRoutines()).toHaveLength(1)
-    expect(readSavedRoutines()[0]).toMatchObject({ id: 'r1', name: 'Heavy leg day' })
+    expect(screen.getByRole('heading', { name: 'Leg day B' })).toBeTruthy()
 })
 
-test('Testing duplicate saves a separate routine', () => {
-    saveSampleRoutine()
-    render(<RoutinesPage user={user} />)
+test('Testing duplicate saves a separate routine', async () => {
+    fakeApi([routine])
+    await renderPage()
+    fireEvent.click(within(screen.getByRole('article', { name: 'Leg day' })).getByRole('button', { name: 'View' }))
     clickButton('Duplicate')
-    clickButton('Save routine')
+    expect(screen.getByLabelText('Routine name').value).toBe('Leg day copy')
+    clickButton('Create routine')
 
-    const [original, copy] = readSavedRoutines()
-    expect(original).toEqual(routine)
-    expect(copy.name).toBe('Leg day copy')
-    expect(copy.id).not.toBe(original.id)
-    expect(copy.exercises[0]).toMatchObject(original.exercises[0])
+    expect(await screen.findByText('Routine saved.')).toBeTruthy()
+    expect(writes()).toEqual([expect.objectContaining({ method: 'POST' })])
+    expect(server.routines.map((item) => item.name)).toEqual(['Leg day', 'Leg day copy'])
 })
 
-test('Testing deleting requires confirmation and removes the saved routine', () => {
-    saveSampleRoutine()
-    render(<RoutinesPage user={user} />)
+test('Testing deleting requires confirmation and removes the routine', async () => {
+    fakeApi([routine])
+    await renderPage()
+    fireEvent.click(within(screen.getByRole('article', { name: 'Leg day' })).getByRole('button', { name: 'View' }))
     clickButton('Delete')
-    clickButton('Keep routine')
-    expect(readSavedRoutines()).toHaveLength(1)
-
-    clickButton('Delete')
+    expect(writes()).toHaveLength(0)
     clickButton('Delete routine')
 
-    expect(readSavedRoutines()).toEqual([])
+    expect(await screen.findByText('Routine deleted.')).toBeTruthy()
+    expect(writes()[0]).toMatchObject({ method: 'DELETE', url: 'http://localhost:8000/users/user-1/routines/r1' })
     expect(screen.queryByRole('article', { name: 'Leg day' })).toBeNull()
 })
 
-test('Testing search finds a routine by exercise name', () => {
-    saveSampleRoutine()
-    render(<RoutinesPage user={user} />)
-    const search = screen.getByLabelText('Search routines')
-    fireEvent.change(search, { target: { value: 'deadlift' } })
-    expect(screen.getByText('No routines match your search.')).toBeTruthy()
-
-    fireEvent.change(search, { target: { value: ' SQUAT ' } })
-    expect(screen.getByRole('article', { name: 'Leg day' })).toBeTruthy()
+test('Testing search finds a routine by exercise name', async () => {
+    fakeApi([
+        routine,
+        { ...routine, _id: 'r2', name: 'Push', exercises: [{ name: 'Bench press', sets: 3, reps: 8 }] },
+        { ...routine, _id: 'r3', name: 'Pull', exercises: [{ name: 'Row', sets: 3, reps: 8 }] },
+        { ...routine, _id: 'r4', name: 'Core', exercises: [{ name: 'Crunch', sets: 3, reps: 8 }] },
+    ])
+    await renderPage()
+    fireEvent.change(screen.getByLabelText('Search routines'), { target: { value: 'bench' } })
+    const list = within(screen.getByRole('region', { name: 'Your routines' }))
+    expect(list.getAllByRole('article').map((card) => card.getAttribute('aria-label'))).toEqual(['Push'])
 })
 
-test('Testing schedule passes the saved routine to the app', () => {
-    let selected = null
-    saveSampleRoutine()
-    render(<RoutinesPage user={user} onUseRoutine={(value) => { selected = value }} />)
-
-    clickButton('Schedule in Calendar')
-
-    expect(selected).toEqual(routine)
-})
-
-test('Testing a different user does not see the saved routine', () => {
-    saveSampleRoutine()
-    render(<RoutinesPage user={{ id: 'user-2' }} />)
-
+test('Testing the category filter shows the create card when nothing matches', async () => {
+    fakeApi([routine])
+    await renderPage()
+    clickButton('Mobility')
     expect(screen.queryByRole('article', { name: 'Leg day' })).toBeNull()
-    expect(readSavedRoutines()).toEqual([routine])
+    expect(screen.getByRole('button', { name: /Create a routine/ })).toBeTruthy()
+    expect(screen.getByRole('article', { name: 'Mobility Session' })).toBeTruthy()
 })
 
-test('Testing unreadable saved routines are left in storage', () => {
-    const savedText = '{invalid JSON'
-    localStorage.setItem(storageKey, savedText)
-    render(<RoutinesPage user={user} />)
-
-    expect(screen.getByRole('alert').textContent).toContain('Could not load')
-    expect(screen.getByRole('button', { name: '+ New routine' }).disabled).toBe(true)
-    expect(localStorage.getItem(storageKey)).toBe(savedText)
+test('Testing schedule passes the saved routine to the app', async () => {
+    let scheduled = null
+    fakeApi([routine])
+    await renderPage({ onUseRoutine: (value) => { scheduled = value } })
+    fireEvent.click(within(screen.getByRole('article', { name: 'Leg day' })).getByRole('button', { name: 'Schedule' }))
+    expect(scheduled).toMatchObject({ id: 'r1', name: 'Leg day' })
 })
 
-test('Testing a catalog exercise uses seconds instead of reps and saves its ID', () => {
+test('Testing a logged-out user is asked to log in', () => {
+    fakeApi([routine])
     render(<RoutinesPage user={user} />)
-    clickButton('+ New routine')
-    fireEvent.change(screen.getByLabelText('Routine name'), {
-        target: { value: 'Core day' },
-    })
-    fireEvent.change(screen.getByLabelText('Exercise name'), {
-        target: { value: 'plank' },
-    })
+    expect(screen.getByRole('alert').textContent).toBe('Please log in to view routines.')
+    expect(server.requests).toHaveLength(0)
+})
+
+test('Testing a failed load shows the server error', async () => {
+    fakeApi([routine], { failLoad: true })
+    render(<RoutinesPage user={user} token="test-token" />)
+    expect((await screen.findByRole('alert')).textContent).toBe('Unable to get routines')
+})
+
+test('Testing a catalog exercise uses seconds instead of reps and saves its ID', async () => {
+    fakeApi()
+    await renderPage()
+    clickButton('New routine')
+    fireEvent.change(screen.getByLabelText('Routine name'), { target: { value: 'Core' } })
+    fireEvent.change(screen.getByLabelText('Exercise name'), { target: { value: 'Plank' } })
     expect(screen.queryByLabelText('Reps')).toBeNull()
-    fireEvent.change(screen.getByLabelText('Time (seconds)'), {
-        target: { value: '30' },
-    })
-    clickButton('Save routine')
+    fireEvent.change(screen.getByLabelText('Time (seconds)'), { target: { value: '45' } })
+    clickButton('Create routine')
 
-    expect(readSavedRoutines()[0].exercises[0]).toEqual({
-        name: 'Plank',
-        exerciseId: 'ex-076',
-        trackingFormat: 'timed_hold',
-        durationSec: 30,
-    })
+    expect(await screen.findByText('Routine saved.')).toBeTruthy()
+    expect(writes()[0].body.exercises).toEqual([
+        { name: 'Plank', exerciseId: 'ex-076', trackingFormat: 'timed_hold', durationSec: 45 },
+    ])
 })

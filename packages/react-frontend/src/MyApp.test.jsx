@@ -25,8 +25,14 @@ function response(data) {
     return { ok: true, status: 200, json: async () => data }
 }
 
-function fakeServer({ saveWorkout, workouts = [], deleteWorkout } = {}) {
+function fakeServer({ saveWorkout, workouts = [], deleteWorkout, routines = [] } = {}) {
     globalThis.fetch = async (url, options) => {
+        if (url.endsWith('/routines') && options?.method === 'POST') {
+            const routine = { ...JSON.parse(options.body), _id: `routine-${routines.length + 1}` }
+            routines.push(routine)
+            return { ...response(routine), status: 201 }
+        }
+        if (url.endsWith('/routines')) return response(routines)
         if (url.endsWith('/auth/login')) return response(user)
         if (url.includes('/overview?')) {
             return response({
@@ -97,7 +103,9 @@ test('Testing login stores the token and logging out returns to login', async ()
 test('Testing a saved routine schedules a new workout with its exercises', async () => {
     let request = null
     let auth = ''
+    const routines = []
     fakeServer({
+        routines,
         saveWorkout(workout, options) {
             request = workout
             auth = options.headers.Authorization
@@ -106,14 +114,15 @@ test('Testing a saved routine schedules a new workout with its exercises', async
     })
     await logIn()
     clickButton('Routines')
-    const template = within(screen.getByRole('article', { name: 'Upper Body' }))
-    fireEvent.click(template.getByRole('button', { name: 'Use template' }))
+    clickButton('Use Upper Body as a template')
     clickButton('+ Add exercise')
     const fourth = () => within(screen.getByRole('group', { name: 'Exercise 4' }))
     fireEvent.change(fourth().getByLabelText('Exercise name'), { target: { value: 'Plank' } })
     fireEvent.change(fourth().getByLabelText('Time (seconds)'), { target: { value: '45' } })
-    clickButton('Save routine')
-    clickButton('Schedule in Calendar')
+    clickButton('Create routine')
+    expect(await screen.findByText('Routine saved.')).toBeTruthy()
+    const [saved] = screen.getAllByRole('article', { name: 'Upper Body' })
+    fireEvent.click(within(saved).getByRole('button', { name: 'Schedule' }))
 
     expect(screen.getByLabelText('Workout name').value).toBe('Upper Body')
     expect(screen.getByLabelText('Duration (minutes, optional)').value).toBe('45')
@@ -137,7 +146,7 @@ test('Testing a saved routine schedules a new workout with its exercises', async
     expect(request.id).toBeUndefined()
     expect(request._id).toBeUndefined()
     expect(screen.getByRole('heading', { name: 'Upper Body' })).toBeTruthy()
-    expect(JSON.parse(localStorage.getItem('formflow-routines-user-1'))).toHaveLength(1)
+    expect(routines).toHaveLength(1)
 })
 
 test('Testing a workout can be retried after the server refuses to save it', async () => {
@@ -152,7 +161,8 @@ test('Testing a workout can be retried after the server refuses to save it', asy
         },
     })
     await logIn()
-    clickButton('Add workout')
+    clickButton('Calendar')
+    clickButton('Schedule a workout')
     fireEvent.change(screen.getByLabelText('Workout name'), {
         target: { value: 'Morning run' },
     })

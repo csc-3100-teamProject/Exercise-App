@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import './RoutinesPage.css'
 import BottomNav from '../components/BottomNav'
+import Sheet, { CheckIcon, CloseIcon } from '../components/Sheet'
 import { EXERCISES, exerciseTargets, findExercise, trackingFields } from './exerciseLibrary'
 
 import { API_URL } from '../apiConfig'
@@ -67,7 +68,7 @@ function editExercise(exercise) {
     return {
         ...exercise,
         exerciseId: match?.id,
-        trackingFormat: match?.trackingFormat || 'weight_reps',
+        trackingFormat: match?.trackingFormat || exercise.trackingFormat || 'weight_reps',
     }
 }
 
@@ -135,107 +136,237 @@ function routineError(routine) {
     return ''
 }
 
-function RoutineCard({ routine, expanded, onToggle, children }) {
+function ClockIcon() {
+    return (
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+            strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+        </svg>
+    )
+}
+
+function PencilIcon() {
+    return (
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 20h4L19 9l-4-4L4 16z" />
+            <path d="M13.5 6.5l4 4" />
+        </svg>
+    )
+}
+
+function PlusIcon({ size = 26 }) {
+    return (
+        <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor"
+            strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+        </svg>
+    )
+}
+
+function ChevronIcon() {
+    return (
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" />
+        </svg>
+    )
+}
+
+function plural(count, word) {
+    return `${count} ${word}${count === 1 ? '' : 's'}`
+}
+
+// "4 × 8" and "155 lb" for the exercise rows; other formats fall back to their targets.
+function exerciseSummary(exercise) {
+    const format = exercise.trackingFormat || findExercise(exercise.name)?.trackingFormat || 'weight_reps'
+    if (['weight_reps', 'bodyweight_reps', 'assistance_reps'].includes(format) || (exercise.sets && exercise.reps)) {
+        const target = exercise.sets && exercise.reps ? `${exercise.sets} × ${exercise.reps}` : ''
+        let load = ''
+        if (format === 'assistance_reps' && exercise.assistanceWeight) load = `${exercise.assistanceWeight} lb assist`
+        else if (exercise.weight) load = `${exercise.weight} lb`
+        else if (format !== 'weight_reps') load = 'Bodyweight'
+        return { target, load }
+    }
+    if (exercise.sets && exercise.durationSec) {
+        return { target: `${exercise.sets} × ${exercise.durationSec} sec`, load: 'Bodyweight' }
+    }
+    return { target: exerciseTargets(exercise), load: '' }
+}
+
+function RoutineArt({ category, banner = false }) {
+    return (
+        <div className={`routine-art routine-art-${category.toLowerCase()}${banner ? ' routine-art-banner' : ''}`}>
+            <span className={`routine-tag routine-tag-${category.toLowerCase()}`}>{category}</span>
+        </div>
+    )
+}
+
+function RoutineCard({ routine, onView, onEdit, editLabel, onSchedule }) {
     return (
         <article className="routine-card" aria-label={routine.name}>
-            <span className="routine-category">{routine.category}</span>
-            <h3>{routine.name}</h3>
-            <p className="routines-note">
-                {routine.exercises.length} exercises
-                {routine.durationMin ? ` · ${routine.durationMin} min` : ''}
-            </p>
-            {routine.notes && <p className="routines-note">{routine.notes}</p>}
-            <div className="routines-actions">
-                <button
-                    type="button"
-                    className="routines-link"
-                    aria-expanded={expanded}
-                    onClick={onToggle}
-                >
-                    {expanded ? 'Hide exercises' : 'View exercises'}
+            <RoutineArt category={routine.category} />
+            <div className="routine-body">
+                <div className="routine-title">
+                    <h3>{routine.name}</h3>
+                    <button type="button" className="routine-icon-button" aria-label={editLabel}
+                        onClick={onEdit}>
+                        <PencilIcon />
+                    </button>
+                </div>
+                <p className="routine-meta">
+                    <ClockIcon />
+                    {routine.durationMin ? `${routine.durationMin} min` : 'Any length'}
+                    <i aria-hidden="true" />
+                    {plural(routine.exercises.length, 'exercise')}
+                </p>
+                <button type="button" className="routine-secondary" onClick={onView}>
+                    View
                 </button>
-                {children}
+                <button type="button" className="routine-primary" disabled={!onSchedule}
+                    onClick={onSchedule}>
+                    Schedule
+                </button>
             </div>
-            {expanded && (
-                <ul className="routine-exercises">
-                    {routine.exercises.map((exercise, index) => (
-                        <li key={index}>
-                            <strong>{exercise.name}</strong>
-                            <span>{exerciseTargets(exercise)}</span>
-                        </li>
-                    ))}
-                </ul>
-            )}
         </article>
+    )
+}
+
+// Name, type and exercise targets. Used by the Create sheet and the Edit page.
+function RoutineFields({ form, onChange, onExercise, onAddExercise, onRemoveExercise, full }) {
+    return (
+        <>
+            <label htmlFor="routine-name">Routine name</label>
+            <input id="routine-name" name="name" value={form.name}
+                onChange={onChange} maxLength={80} autoFocus required />
+
+            <label htmlFor="routine-category">Training type</label>
+            <select id="routine-category" name="category" value={form.category} onChange={onChange}>
+                {CATEGORIES.map((category) => (
+                    <option key={category}>{category}</option>
+                ))}
+            </select>
+
+            {full && (
+                <>
+                    <label htmlFor="routine-duration">Duration (minutes, optional)</label>
+                    <input id="routine-duration" name="durationMin" type="number"
+                        min="1" max="1440" value={form.durationMin} onChange={onChange} />
+
+                    <label htmlFor="routine-notes">Notes (optional)</label>
+                    <textarea id="routine-notes" name="notes" rows="2"
+                        maxLength={300} value={form.notes} onChange={onChange} />
+                </>
+            )}
+
+            <div className="sheet-section-header">
+                <h3>Exercises</h3>
+                {full ? (
+                    <button type="button" className="routine-chip-button" onClick={onAddExercise}>
+                        Add exercise
+                    </button>
+                ) : (
+                    <span>{form.exercises.length} added</span>
+                )}
+            </div>
+
+            <datalist id="routine-exercise-list">
+                {EXERCISES.map((exercise) => (
+                    <option key={exercise.id} value={exercise.name} />
+                ))}
+            </datalist>
+
+            {form.exercises.map((exercise, index) => (
+                <fieldset className="sheet-exercise" key={index}>
+                    <legend className="visually-hidden">Exercise {index + 1}</legend>
+                    <div className="sheet-exercise-top">
+                        <span className="sheet-exercise-number">{String(index + 1).padStart(full ? 2 : 1, '0')}</span>
+                        <input className="sheet-exercise-name" name="name" value={exercise.name}
+                            maxLength={80} list="routine-exercise-list" placeholder="Exercise name"
+                            aria-label="Exercise name"
+                            onChange={(event) => onExercise(index, event)} required />
+                        {form.exercises.length > 1 && (
+                            <button type="button" className="sheet-remove"
+                                aria-label={`Remove exercise ${index + 1}`}
+                                onClick={() => onRemoveExercise(index)}>
+                                {full ? <span className="routine-remove">Remove</span> : <CloseIcon size={18} />}
+                            </button>
+                        )}
+                    </div>
+                    <div className="sheet-fields">
+                        {trackingFields(exercise).map(({ key, label, min, max, step }) => (
+                            <label key={key}>
+                                {label.replace(' (lb)', '')}
+                                <input name={key} type="number" min={min} max={max} step={step}
+                                    placeholder={key === 'weight' && exercise.trackingFormat === 'bodyweight_reps' ? 'Bodyweight' : ''}
+                                    value={exercise[key] ?? ''}
+                                    onChange={(event) => onExercise(index, event)} />
+                            </label>
+                        ))}
+                    </div>
+                </fieldset>
+            ))}
+
+            {!full && (
+                <button type="button" className="sheet-add" onClick={onAddExercise}>
+                    + Add exercise
+                </button>
+            )}
+        </>
     )
 }
 
 function RoutinesPage({ user, token, onNavigate, onUseRoutine, onStartRoutine, inProgress }) {
     const [data, setData] = useState({ items: [], error: '' })
-    const [loading, setLoading] = useState(true)
+    const [loading, setLoading] = useState(Boolean(user?.id && token))
 
     useEffect(() => {
+        if (!user?.id || !token) return undefined
         let active = true
 
-        async function loadRoutines() {
-            setLoading(true)
-            setData({ items: [], error: '' })
-
-            try {
-                const routines = await routineRequest(
-                    `/users/${user.id}/routines`,
-                    token
-                )
-
-                if (active) {
-                    setData({
-                        items: routines.map(formatRoutine),
-                        error: '',
-                    })
-                }
-            } catch (error) {
-                if (active) {
-                    setData({
-                        items: [],
-                        error: error.message || 'Could not load routines.',
-                    })
-                }
-            } finally {
+        routineRequest(`/users/${user.id}/routines`, token)
+            .then((routines) => {
+                if (active) setData({ items: routines.map(formatRoutine), error: '' })
+            })
+            .catch((error) => {
+                if (active) setData({ items: [], error: error.message || 'Could not load routines.' })
+            })
+            .finally(() => {
                 if (active) setLoading(false)
-            }
-        }
-
-        if (user?.id && token) {
-            loadRoutines()
-        } else {
-            setLoading(false)
-            setData({ items: [], error: 'Please log in to view routines.' })
-        }
+            })
 
         return () => {
             active = false
         }
     }, [user?.id, token])
-    const [expanded, setExpanded] = useState('')
+
+    const [filter, setFilter] = useState('All')
+    const [viewing, setViewing] = useState('')
     const [form, setForm] = useState(null)
     const [deletingId, setDeletingId] = useState('')
     const [search, setSearch] = useState('')
     const [error, setError] = useState('')
     const [message, setMessage] = useState('')
 
+    const loadError = !user?.id || !token ? 'Please log in to view routines.' : data.error
     const query = search.trim().toLowerCase()
+    const inFilter = (routine) => filter === 'All' || routine.category === filter
     const visibleRoutines = data.items.filter((routine) =>
-        routine.name.toLowerCase().includes(query) ||
-        routine.exercises.some((exercise) =>
-            exercise.name.toLowerCase().includes(query)
-        )
+        inFilter(routine) &&
+        (routine.name.toLowerCase().includes(query) ||
+            routine.exercises.some((exercise) => exercise.name.toLowerCase().includes(query)))
     )
+    const visibleTemplates = TEMPLATES.filter(inFilter)
+    const viewed = data.items.find((routine) => routine.id === viewing) ||
+        TEMPLATES.find((routine) => routine.id === viewing)
+    const viewedIsTemplate = TEMPLATES.some((routine) => routine.id === viewing)
 
     function openForm(routine, id = '') {
         setForm({
             id,
             name: routine?.name || '',
-            category: routine?.category || 'Strength',
+            category: routine?.category || (filter === 'All' ? 'Strength' : filter),
             durationMin: routine?.durationMin ?? '',
             notes: routine?.notes || '',
             exercises: routine
@@ -245,7 +376,12 @@ function RoutinesPage({ user, token, onNavigate, onUseRoutine, onStartRoutine, i
         setDeletingId('')
         setError('')
         setMessage('')
-        window.scrollTo(0, 0)
+        if (id) window.scrollTo(0, 0)
+    }
+
+    function closeForm() {
+        setForm(null)
+        setError('')
     }
 
     function changeForm(event) {
@@ -267,6 +403,15 @@ function RoutinesPage({ user, token, onNavigate, onUseRoutine, onStartRoutine, i
             return updated
         })
         setForm({ ...form, exercises })
+        setError('')
+    }
+
+    function addExercise() {
+        setForm({ ...form, exercises: [...form.exercises, editExercise({ name: '' })] })
+    }
+
+    function removeExercise(index) {
+        setForm({ ...form, exercises: form.exercises.filter((_, i) => i !== index) })
         setError('')
     }
 
@@ -303,15 +448,15 @@ function RoutinesPage({ user, token, onNavigate, onUseRoutine, onStartRoutine, i
             setData((current) => ({
                 ...current,
                 items: editing
-                    ? current.items.map((item) =>
-                          item.id === saved.id ? saved : item
-                      )
+                    ? current.items.map((item) => (item.id === saved.id ? saved : item))
                     : [saved, ...current.items],
             }))
 
             setForm(null)
             setSearch('')
             setError('')
+            setViewing(editing ? saved.id : '')
+            window.scrollTo(0, 0)
             setMessage(editing ? 'Routine updated.' : 'Routine saved.')
         } catch (error) {
             setError(error.message || 'Could not save routine.')
@@ -332,6 +477,7 @@ function RoutinesPage({ user, token, onNavigate, onUseRoutine, onStartRoutine, i
             }))
 
             setDeletingId('')
+            setViewing('')
             setError('')
             setMessage('Routine deleted.')
         } catch (error) {
@@ -339,208 +485,219 @@ function RoutinesPage({ user, token, onNavigate, onUseRoutine, onStartRoutine, i
         }
     }
 
-    function toggleExercises(id) {
-        setExpanded(expanded === id ? '' : id)
+    function view(id) {
+        setViewing(id)
+        setDeletingId('')
+        setMessage('')
+        window.scrollTo(0, 0)
+    }
+
+    function editRoutine(routine, isTemplate) {
+        if (isTemplate) openForm(routine)
+        else openForm(routine, routine.id)
+    }
+
+    const alerts = (
+        <>
+            {(loadError || (error && !form)) && (
+                <p className="routines-error" role="alert">{loadError || error}</p>
+            )}
+            {message && (
+                <p className="routines-success" role="status">{message}</p>
+            )}
+        </>
+    )
+
+    let content
+    if (form?.id) {
+        content = (
+            <form className="routines-edit" onSubmit={saveRoutine} noValidate>
+                <button type="button" className="routines-back" onClick={closeForm}>
+                    ‹ Cancel
+                </button>
+                <h1>Edit routine</h1>
+                <p className="routines-subtitle">Update the routine details and exercise targets.</p>
+                <div className="sheet sheet-inline">
+                    <RoutineFields form={form} full onChange={changeForm} onExercise={changeExercise}
+                        onAddExercise={addExercise} onRemoveExercise={removeExercise} />
+                    {error && <p className="sheet-error" role="alert">{error}</p>}
+                    <div className="routines-edit-actions">
+                        <button type="button" className="routine-secondary" onClick={closeForm}>
+                            Cancel
+                        </button>
+                        <button type="submit" className="routine-primary">Save changes</button>
+                    </div>
+                </div>
+            </form>
+        )
+    } else if (viewed) {
+        content = (
+            <section className="routine-detail" aria-labelledby="routine-detail-heading">
+                <div className="routines-detail-top">
+                    <button type="button" className="routines-back" onClick={() => view('')}>
+                        ‹ All routines
+                    </button>
+                    <button type="button" className="routine-square-button"
+                        aria-label={viewedIsTemplate ? `Use ${viewed.name} as a template` : `Edit ${viewed.name}`}
+                        disabled={Boolean(loadError)}
+                        onClick={() => editRoutine(viewed, viewedIsTemplate)}>
+                        <PencilIcon />
+                    </button>
+                </div>
+                <h1 id="routine-detail-heading">{viewed.name}</h1>
+                <p className="routines-subtitle">
+                    {viewed.category}
+                    {viewed.durationMin ? ` · ${viewed.durationMin} min` : ''}
+                    {` · ${plural(viewed.exercises.length, 'exercise')}`}
+                    {viewedIsTemplate ? ' · Starter template' : ''}
+                </p>
+                {alerts}
+                <div className="routine-detail-card">
+                    <RoutineArt category={viewed.category} banner />
+                    {viewed.notes && <p className="routine-notes">{viewed.notes}</p>}
+                    <ol className="routine-exercises">
+                        {viewed.exercises.map((exercise, index) => {
+                            const { target, load } = exerciseSummary(exercise)
+                            return (
+                                <li key={index}>
+                                    <span className="routine-index">{String(index + 1).padStart(2, '0')}</span>
+                                    <strong>{exercise.name}</strong>
+                                    <span className="routine-target">{target}</span>
+                                    <span className="routine-load">{load}</span>
+                                    <ChevronIcon />
+                                </li>
+                            )
+                        })}
+                    </ol>
+                    <div className="routine-detail-actions">
+                        <button type="button" className="routine-secondary" disabled={!onUseRoutine}
+                            onClick={() => onUseRoutine(viewed)}>
+                            Schedule
+                        </button>
+                        {onStartRoutine && (
+                            <button type="button" className="routine-primary"
+                                onClick={() => onStartRoutine(inProgress ? undefined : viewed)}>
+                                {inProgress ? 'Resume workout' : 'Start routine'}
+                            </button>
+                        )}
+                    </div>
+                </div>
+                {!viewedIsTemplate && (
+                    <div className="routine-more">
+                        <button type="button" className="routines-link"
+                            onClick={() => openForm({ ...viewed, name: viewed.name.slice(0, 75) + ' copy' })}>
+                            Duplicate
+                        </button>
+                        {deletingId === viewed.id ? (
+                            <>
+                                <button type="button" className="routines-link routines-danger"
+                                    onClick={() => deleteRoutine(viewed.id)}>
+                                    Delete routine
+                                </button>
+                                <button type="button" className="routines-link"
+                                    onClick={() => setDeletingId('')}>
+                                    Keep routine
+                                </button>
+                            </>
+                        ) : (
+                            <button type="button" className="routines-link routines-danger"
+                                onClick={() => setDeletingId(viewed.id)}>
+                                Delete
+                            </button>
+                        )}
+                    </div>
+                )}
+            </section>
+        )
+    } else {
+        content = (
+            <>
+                <header className="routines-header">
+                    <h1>Routines</h1>
+                    <button type="button" className="routines-add" aria-label="New routine"
+                        disabled={Boolean(loadError)} onClick={() => openForm()}>
+                        <PlusIcon />
+                    </button>
+                </header>
+
+                <div className="routine-filters" role="group" aria-label="Filter by training type">
+                    {['All', ...CATEGORIES].map((category) => (
+                        <button key={category} type="button" aria-pressed={filter === category}
+                            className={filter === category ? 'routine-filter-active' : ''}
+                            onClick={() => setFilter(category)}>
+                            {category === 'All' ? 'All routines' : category}
+                        </button>
+                    ))}
+                </div>
+
+                {inProgress && onStartRoutine && (
+                    <button type="button" className="routines-resume" onClick={() => onStartRoutine()}>
+                        Workout in progress · Resume
+                    </button>
+                )}
+
+                {alerts}
+
+                {data.items.length > 3 && (
+                    <input className="routine-search" type="search" value={search}
+                        aria-label="Search routines" placeholder="Search routines"
+                        onChange={(event) => setSearch(event.target.value)} />
+                )}
+
+                {loading && <p className="routines-note">Loading routines...</p>}
+
+                <section className="routines-list" aria-label="Your routines">
+                    {visibleRoutines.map((routine) => (
+                        <RoutineCard key={routine.id} routine={routine}
+                            editLabel={`Edit ${routine.name}`}
+                            onEdit={() => openForm(routine, routine.id)}
+                            onView={() => view(routine.id)}
+                            onSchedule={onUseRoutine && (() => onUseRoutine(routine))} />
+                    ))}
+                    {!loading && query && visibleRoutines.length === 0 && (
+                        <p className="routines-note">No routines match your search.</p>
+                    )}
+                    {!loading && !query && visibleRoutines.length === 0 && (
+                        <button type="button" className="routine-create" disabled={Boolean(loadError)}
+                            onClick={() => openForm()}>
+                            <span className="routine-create-icon"><PlusIcon size={22} /></span>
+                            <strong>Create a routine</strong>
+                            <span>Build a reusable workout from scratch</span>
+                        </button>
+                    )}
+                </section>
+
+                {visibleTemplates.length > 0 && (
+                    <section className="routines-list" aria-labelledby="templates-heading">
+                        <h2 id="templates-heading">Starter templates</h2>
+                        {visibleTemplates.map((routine) => (
+                            <RoutineCard key={routine.id} routine={routine}
+                                editLabel={`Use ${routine.name} as a template`}
+                                onEdit={() => openForm(routine)}
+                                onView={() => view(routine.id)}
+                                onSchedule={onUseRoutine && (() => onUseRoutine(routine))} />
+                        ))}
+                    </section>
+                )}
+            </>
+        )
     }
 
     return (
         <main className="routines-page">
-            <div className="routines-content">
-                <header>
-                    <div className="routines-header">
-                        <h1>Routines</h1>
-                        {!form && (
-                            <button
-                                type="button"
-                                className="routines-primary"
-                                disabled={!!data.error}
-                                onClick={() => openForm()}
-                            >
-                                + New routine
-                            </button>
-                        )}
-                    </div>
-                    <p className="routines-note">Build a plan you can use again.</p>
-                </header>
+            <div className="routines-content">{content}</div>
 
-                {onStartRoutine && inProgress && (
-                    <button type="button" className="routines-primary" onClick={() => onStartRoutine()}>
-                        Resume workout
+            {form && !form.id && (
+                <Sheet title="Create routine" onClose={closeForm} onSubmit={saveRoutine}>
+                    <RoutineFields form={form} onChange={changeForm} onExercise={changeExercise}
+                        onAddExercise={addExercise} onRemoveExercise={removeExercise} />
+                    {error && <p className="sheet-error" role="alert">{error}</p>}
+                    <button type="submit" className="sheet-submit">
+                        <CheckIcon />
+                        Create routine
                     </button>
-                )}
-
-                {(data.error || error) && (
-                    <p className="routines-error" role="alert">{data.error || error}</p>
-                )}
-                {message && (
-                    <p className="routines-success" role="status">{message}</p>
-                )}
-
-                {form ? (
-                    <form className="routine-card routine-form" onSubmit={saveRoutine}>
-                        <h2>{form.id ? 'Edit routine' : 'Create routine'}</h2>
-
-                        <label htmlFor="routine-name">Routine name</label>
-                        <input id="routine-name" name="name" value={form.name}
-                            onChange={changeForm} maxLength={80} autoFocus required />
-
-                        <label htmlFor="routine-category">Category</label>
-                        <select id="routine-category" name="category"
-                            value={form.category} onChange={changeForm}>
-                            {CATEGORIES.map((category) => (
-                                <option key={category}>{category}</option>
-                            ))}
-                        </select>
-
-                        <label htmlFor="routine-duration">Duration (minutes, optional)</label>
-                        <input id="routine-duration" name="durationMin" type="number"
-                            min="1" max="1440" value={form.durationMin} onChange={changeForm} />
-
-                        <label htmlFor="routine-notes">Notes (optional)</label>
-                        <textarea id="routine-notes" name="notes" rows="2"
-                            maxLength={300} value={form.notes} onChange={changeForm} />
-
-                        <datalist id="routine-exercise-list">
-                            {EXERCISES.map((exercise) => (
-                                <option key={exercise.id} value={exercise.name} />
-                            ))}
-                        </datalist>
-                        <p className="routines-note">
-                            Pick a suggested exercise or type your own. Targets are optional.
-                        </p>
-
-                        {form.exercises.map((exercise, index) => (
-                            <fieldset className="routine-exercise" key={index}>
-                                <legend>Exercise {index + 1}</legend>
-                                <label>
-                                    Exercise name
-                                    <input name="name" value={exercise.name} maxLength={80}
-                                        list="routine-exercise-list"
-                                        onChange={(event) => changeExercise(index, event)} required />
-                                </label>
-                                <div className="routine-targets">
-                                    {trackingFields(exercise).map(({ key, label, min, max, step }) => (
-                                        <label key={key}>
-                                            {label}
-                                            <input name={key} type="number" min={min} max={max} step={step}
-                                                value={exercise[key] ?? ''}
-                                                onChange={(event) => changeExercise(index, event)} />
-                                        </label>
-                                    ))}
-                                </div>
-                                {form.exercises.length > 1 && (
-                                    <button type="button" className="routines-link"
-                                        onClick={() => {
-                                            setForm({
-                                                ...form,
-                                                exercises: form.exercises.filter((_, i) => i !== index),
-                                            })
-                                            setError('')
-                                        }}>
-                                        Remove exercise
-                                    </button>
-                                )}
-                            </fieldset>
-                        ))}
-
-                        <button type="button" className="routines-link"
-                            onClick={() => setForm({ ...form, exercises: [...form.exercises, editExercise({ name: '' })] })}>
-                            + Add exercise
-                        </button>
-                        <div className="routines-actions">
-                            <button type="submit" className="routines-primary">Save routine</button>
-                            <button type="button" className="routines-link"
-                                onClick={() => { setForm(null); setError('') }}>
-                                Cancel
-                            </button>
-                        </div>
-                    </form>
-                ) : (
-                    <>
-                        <section aria-labelledby="saved-heading">
-                            <h2 id="saved-heading">Your routines</h2>
-                            {loading && <p className="routines-note">Loading routines...</p>}
-                            {data.items.length > 0 && (
-                                <label className="routine-search">
-                                    Search routines
-                                    <input type="search" value={search}
-                                        onChange={(event) => setSearch(event.target.value)} />
-                                </label>
-                            )}
-                            {!loading && !data.error && visibleRoutines.length === 0 && (
-                                <p className="routines-note">
-                                    {query ? 'No routines match your search.' : 'No saved routines yet.'}
-                                </p>
-                            )}
-                            <div className="routines-list">
-                                {visibleRoutines.map((routine) => (
-                                    <RoutineCard key={routine.id} routine={routine}
-                                        expanded={expanded === routine.id}
-                                        onToggle={() => toggleExercises(routine.id)}>
-                                        {onStartRoutine && !inProgress && (
-                                            <button type="button" className="routines-primary"
-                                                onClick={() => onStartRoutine(routine)}>
-                                                Start routine
-                                            </button>
-                                        )}
-                                        <button type="button" className="routines-primary"
-                                            disabled={!onUseRoutine} onClick={() => onUseRoutine(routine)}>
-                                            Schedule in Calendar
-                                        </button>
-                                        <button type="button" className="routines-link"
-                                            onClick={() => openForm(routine, routine.id)}>
-                                            Edit
-                                        </button>
-                                        <button type="button" className="routines-link"
-                                            onClick={() => openForm({ ...routine, name: routine.name.slice(0, 75) + ' copy' })}>
-                                            Duplicate
-                                        </button>
-                                        {deletingId === routine.id ? (
-                                            <>
-                                                <button type="button" className="routines-link routines-danger"
-                                                    onClick={() => deleteRoutine(routine.id)}>
-                                                    Delete routine
-                                                </button>
-                                                <button type="button" className="routines-link"
-                                                    onClick={() => setDeletingId('')}>
-                                                    Keep routine
-                                                </button>
-                                            </>
-                                        ) : (
-                                            <button type="button" className="routines-link routines-danger"
-                                                onClick={() => setDeletingId(routine.id)}>
-                                                Delete
-                                            </button>
-                                        )}
-                                    </RoutineCard>
-                                ))}
-                            </div>
-                        </section>
-
-                        <section aria-labelledby="templates-heading">
-                            <h2 id="templates-heading">Starter templates</h2>
-                            <div className="routines-list">
-                                {TEMPLATES.map((routine) => (
-                                    <RoutineCard key={routine.id} routine={routine}
-                                        expanded={expanded === routine.id}
-                                        onToggle={() => toggleExercises(routine.id)}>
-                                        {onStartRoutine && !inProgress && (
-                                            <button type="button" className="routines-primary"
-                                                onClick={() => onStartRoutine(routine)}>
-                                                Start routine
-                                            </button>
-                                        )}
-                                        <button type="button" className="routines-link"
-                                            disabled={!!data.error} onClick={() => openForm(routine)}>
-                                            Use template
-                                        </button>
-                                    </RoutineCard>
-                                ))}
-                            </div>
-                        </section>
-                    </>
-                )}
-            </div>
+                </Sheet>
+            )}
 
             <BottomNav active="routines" onNavigate={onNavigate} />
         </main>

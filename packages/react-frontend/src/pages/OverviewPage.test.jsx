@@ -1,5 +1,5 @@
 import { afterEach, expect, jest, test } from '@jest/globals'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import OverviewPage from './OverviewPage'
 
 jest.mock('../apiConfig', () => ({ API_URL: 'http://localhost:8000' }))
@@ -63,13 +63,32 @@ test('Testing the workout preview and starting the selected workout', async () =
     expect(startedWorkout).toEqual(workout)
 })
 
-test('Testing the add workout button', async () => {
-    let timesAdded = 0
+test('Testing the add button quick logs a finished workout', async () => {
+    let logged = null
     returnOverview(overview)
-    render(<OverviewPage user={user} onAdd={() => { timesAdded++ }} />)
+    render(<OverviewPage user={user} onQuickLog={async (workout) => { logged = workout }} />)
     await screen.findByText('Nothing planned today')
-    fireEvent.click(screen.getByRole('button', { name: 'Add workout' }))
-    expect(timesAdded).toBe(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Quick log a workout' }))
+    fireEvent.change(screen.getByLabelText('Effort'), { target: { value: 'Hard' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save workout' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(logged).toMatchObject({ name: 'Evening training', durationMin: 45, effort: 'Hard', completed: true })
+    expect(logged.exercises[0]).toMatchObject({ name: 'Bench Press', trackingFormat: 'weight_reps' })
+    expect(logged.exercises[0].setLogs).toEqual([
+        { reps: 10, weight: 135 }, { reps: 10, weight: 135 }, { reps: 10, weight: 135 },
+    ])
+})
+
+test('Testing quick log rejects a workout with no exercises', async () => {
+    let logged = null
+    returnOverview(overview)
+    render(<OverviewPage user={user} onQuickLog={async (workout) => { logged = workout }} />)
+    await screen.findByText('Nothing planned today')
+    fireEvent.click(screen.getByRole('button', { name: 'Quick log a workout' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove exercise 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save workout' }))
+    expect(screen.getByRole('alert').textContent).toBe('Add at least one exercise.')
+    expect(logged).toBeNull()
 })
 
 test('Testing View calendar opens the calendar from today’s plan', async () => {

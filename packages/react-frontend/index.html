@@ -2,12 +2,48 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+        />
+        <title>FormFlow</title>
+        <meta
+            name="description"
+            content="Plan your training, log workouts and track your progress."
+        />
+        <meta name="theme-color" content="#080a0d" />
+        <meta name="color-scheme" content="dark" />
+
+        <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>react-frontend</title>
+        <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+
+        <!-- Installed on iPhone: full screen, dark status bar, short name. -->
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="FormFlow" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+        <style>
+            html,
+            body {
+                background: #080a0d;
+            }
+        </style>
     </head>
     <body>
+        <noscript>FormFlow needs JavaScript to run.</noscript>
         <div id="root"></div>
         <script type="module" src="/src/main.jsx"></script>
+        <script>
+            // Only the production build registers the service worker, so local
+            // development always loads fresh files.
+            if ('%MODE%' === 'production' && 'serviceWorker' in navigator) {
+                window.addEventListener('load', () => {
+                    navigator.serviceWorker.register('/sw.js').catch(() => {})
+                })
+            }
+        </script>
     </body>
 </html>

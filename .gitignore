@@ -1,2 +1,4 @@
 node_modules/
 .DS_Store
+# Built React app, copied in by the deploy workflow
+packages/backend/public/

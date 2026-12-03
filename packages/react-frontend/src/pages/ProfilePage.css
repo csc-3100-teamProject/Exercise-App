@@ -557,11 +557,3 @@
     box-sizing: border-box;
 }
 
-.profile-page .profile-nav {
-    width: 100%;
-    max-width: 520px;
-    box-sizing: border-box;
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
-}

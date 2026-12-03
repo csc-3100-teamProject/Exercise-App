@@ -30,6 +30,16 @@ jobs:
           npm install
           npm run build --workspace=backend --if-present
           npm run test --workspace=backend --if-present
+          npm run test --workspace=react-frontend
+
+      # The backend also serves the installable web app from the same address.
+      - name: Build the web app into the backend
+        env:
+          VITE_API_URL: https://formflow-c8f8crdtadajebea.westus-01.azurewebsites.net
+        run: |
+          npm run build --workspace=react-frontend
+          rm -rf packages/backend/public
+          cp -R packages/react-frontend/dist packages/backend/public
 
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v4

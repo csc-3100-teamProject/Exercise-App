@@ -182,3 +182,48 @@ test('GET /users never exposes password hashes', async () => {
     const one = await request(app).get(`/users/${me._id}`)
     expect(one.body.password).toBeUndefined()
 })
+
+test('GET and DELETE /users/:id return 404, not 500, for a malformed id', async () => {
+    const me = await makeUser('Jordan')
+    expect((await request(app).get('/users/nope')).status).toBe(404)
+    expect(
+        (await request(app).delete('/users/nope').set(as(me))).status
+    ).toBe(404)
+})
+
+test('POST a quick-logged workout saves its effort and rejects an unknown one', async () => {
+    const me = await makeUser('Jordan')
+    const quickLog = {
+        name: 'Evening training',
+        category: 'Strength',
+        date: today,
+        time: '18:30',
+        durationMin: 45,
+        effort: 'Moderate',
+        notes: 'Felt good.',
+        completed: true,
+        exercises: [
+            {
+                name: 'Bench Press',
+                trackingFormat: 'weight_reps',
+                setLogs: [
+                    { reps: 10, weight: 135 },
+                    { reps: 10, weight: 135 },
+                ],
+            },
+        ],
+    }
+    const saved = await request(app)
+        .post(`/users/${me._id}/workouts`)
+        .set(as(me))
+        .send(quickLog)
+    expect(saved.status).toBe(201)
+    expect(saved.body).toMatchObject({ effort: 'Moderate', completed: true })
+    expect(saved.body.exercises[0].setLogs).toHaveLength(2)
+
+    const bad = await request(app)
+        .post(`/users/${me._id}/workouts`)
+        .set(as(me))
+        .send({ ...quickLog, effort: 'Brutal' })
+    expect(bad.status).toBe(400)
+})
