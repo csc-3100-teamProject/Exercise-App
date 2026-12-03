@@ -29,6 +29,9 @@ app.get('/users', (req, res) => {
 
 app.get('/users/:id', (req, res) => {
     const id = req.params['id'] //or req.params.id
+    if (!mongoose.isValidObjectId(id)) {
+        return res.status(404).send('User not found')
+    }
     functions
         .findUserById(id)
         .then((result) => {
