@@ -7,11 +7,29 @@ import dotenv from 'dotenv'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+    allowedOrigins,
+    clientIp,
+    createAttemptLimiter,
+    normalizeEmail,
+    securityHeaders,
+    signupError,
+    tooManyAttempts,
+} from './security.js'
 
 const app = express()
 
-app.use(cors())
-app.use(express.json())
+app.disable('x-powered-by')
+// On Azure App Service requests arrive through one front-end proxy, which puts
+// the caller's address in X-Forwarded-For.
+if (process.env.WEBSITE_SITE_NAME) app.set('trust proxy', 1)
+app.use(securityHeaders)
+app.use(cors({ origin: allowedOrigins() }))
+app.use(express.json({ limit: '100kb' }))
+
+// Failed logins per address and email, and new accounts per address.
+const failedLogins = createAttemptLimiter({ max: 10, windowMs: 15 * 60 * 1000 })
+const signups = createAttemptLimiter({ max: 10, windowMs: 60 * 60 * 1000 })
 
 // The deploy copies the built React app into ./public. When it is there, the
 // API also serves the app, so one HTTPS address is both the site and the API.
@@ -35,24 +53,25 @@ if (fs.existsSync(path.join(webApp, 'index.html'))) {
     })
 }
 
-app.get('/users', (req, res) => {
-    const username = req.query.name
+// Logged-in users can look people up by username. Only public profile fields
+// are returned, never emails.
+app.get('/users', functions.authenticateUser, (req, res) => {
+    const username = typeof req.query.name === 'string' ? req.query.name : undefined
     functions
         .getUsers(username)
         .then((result) => {
-            if (result) res.send(result)
-            else res.status(404).send('User not found')
+            if (!result) return res.status(404).send('User not found')
+            const people = Array.isArray(result) ? result : [result]
+            res.send(people.map(functions.publicPerson))
         })
         .catch((error) => {
             res.status(500).send(error.name)
         })
 })
 
-app.get('/users/:id', (req, res) => {
-    const id = req.params['id'] //or req.params.id
-    if (!mongoose.isValidObjectId(id)) {
-        return res.status(404).send('User not found')
-    }
+// A user's own account details, including their email.
+app.get('/users/:id', functions.authenticateUser, ownerOnly, (req, res) => {
+    const id = req.params['id']
     functions
         .findUserById(id)
         .then((result) => {
@@ -69,15 +88,30 @@ function isNonEmptyString(value) {
 }
 
 app.post('/users', (req, res) => {
-    const { username, email, password } = req.body ?? {}
+    const { username, email, password, acceptedTerms } = req.body ?? {}
     if (![username, email, password].every(isNonEmptyString)) {
         return res.status(400).send('username, email and password are required')
     }
+    const normalizedEmail = normalizeEmail(email)
+    const problem = signupError({
+        username,
+        email: normalizedEmail,
+        password,
+        acceptedTerms,
+    })
+    if (problem) return res.status(400).send(problem)
+
+    const ip = clientIp(req)
+    const wait = signups.retryAfter(ip)
+    if (wait) return tooManyAttempts(res, wait)
+    signups.hit(ip)
+
     functions
         .registerUser({
             username: username.trim(),
-            email: email.trim(),
+            email: normalizedEmail,
             password,
+            termsAcceptedAt: new Date(),
         })
         .then((result) => {
             if (!result) {
@@ -100,12 +134,19 @@ app.post('/auth/login', (req, res) => {
     if (![email, password].every(isNonEmptyString)) {
         return res.status(400).send('email and password are required')
     }
+    const normalizedEmail = normalizeEmail(email)
+    const key = `${clientIp(req)} ${normalizedEmail}`
+    const wait = failedLogins.retryAfter(key)
+    if (wait) return tooManyAttempts(res, wait)
+
     functions
-        .loginCheck(email.trim(), password)
+        .loginCheck(normalizedEmail, password)
         .then((result) => {
             if (result === 404) {
+                failedLogins.hit(key)
                 return res.status(401).send('Invalid email or password')
             }
+            failedLogins.reset(key)
 
             res.status(200).json({
                 token: result.token,
@@ -441,10 +482,33 @@ app.delete(
     (req, res) => {
         const id = req.params['id']
         functions
-            .findIdAndDestroy(id)
+            .deleteAccount(id)
             .then((result) => {
                 if (result) res.status(204).send()
                 else res.status(404).send('User not found.')
+            })
+            .catch((error) => {
+                res.status(500).send(error.name)
+            })
+    }
+)
+
+// Everything stored about the user, as a JSON download.
+app.get(
+    '/users/:id/export',
+    functions.authenticateUser,
+    ownerOnly,
+    (req, res) => {
+        functions
+            .exportAccount(req.params.id)
+            .then((data) => {
+                if (!data) return res.status(404).send('User not found')
+                res.setHeader('Cache-Control', 'no-store')
+                res.setHeader(
+                    'Content-Disposition',
+                    'attachment; filename="formflow-data.json"'
+                )
+                res.json(data)
             })
             .catch((error) => {
                 res.status(500).send(error.name)

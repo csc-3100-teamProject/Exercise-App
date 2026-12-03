@@ -36,14 +36,6 @@
         <noscript>FormFlow needs JavaScript to run.</noscript>
         <div id="root"></div>
         <script type="module" src="/src/main.jsx"></script>
-        <script>
-            // Only the production build registers the service worker, so local
-            // development always loads fresh files.
-            if ('%MODE%' === 'production' && 'serviceWorker' in navigator) {
-                window.addEventListener('load', () => {
-                    navigator.serviceWorker.register('/sw.js').catch(() => {})
-                })
-            }
-        </script>
+        <script type="module" src="/src/registerServiceWorker.js"></script>
     </body>
 </html>

@@ -2,12 +2,23 @@ import './LoginPage.css'
 import { useState } from 'react'
 import { API_URL } from '../apiConfig'
 
+const PASSWORD_MIN = 8
+
+// The plain-text reason the server gave, if any.
+async function serverMessage(response) {
+    try {
+        return (await response.text()).slice(0, 200)
+    } catch {
+        return ''
+    }
+}
 
 function LoginPage({ onLogin }) {
     const [isSigningUp, setIsSigningUp] = useState(false)
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [username, setUsername] = useState('')
+    const [acceptedTerms, setAcceptedTerms] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [errorMessage, setErrorMessage] = useState('')
     const [successMessage, setSuccessMessage] = useState('')
@@ -24,16 +35,29 @@ function LoginPage({ onLogin }) {
             return
         }
 
+        if (isSigningUp && password.length < PASSWORD_MIN) {
+            setErrorMessage(`Password must be at least ${PASSWORD_MIN} characters.`)
+            return
+        }
+
+        if (isSigningUp && !acceptedTerms) {
+            setErrorMessage(
+                'Confirm you are at least 13 and accept the Privacy Policy.'
+            )
+            return
+        }
+
         const endpoint = isSigningUp ? '/users' : '/auth/login'
 
         const payload = isSigningUp
             ? {
                   username: username.trim(),
-                  email: email.trim(),
+                  email: email.trim().toLowerCase(),
                   password,
+                  acceptedTerms,
               }
             : {
-                  email: email.trim(),
+                  email: email.trim().toLowerCase(),
                   password,
               }
 
@@ -47,7 +71,14 @@ function LoginPage({ onLogin }) {
             body: JSON.stringify(payload),
             signal: AbortSignal.timeout(10000),
         })
-            .then((response) => {
+            .then(async (response) => {
+                if (response.status === 429) {
+                    throw new Error(
+                        (await serverMessage(response)) ||
+                            'Too many attempts. Please wait and try again.'
+                    )
+                }
+
                 if (response.status === 409) {
                     throw new Error('That username or email is already in use.')
                 }
@@ -57,7 +88,9 @@ function LoginPage({ onLogin }) {
                 }
 
                 if (response.status === 400) {
-                    throw new Error('Fill in every field and try again.')
+                    // The server explains what is wrong, such as a short password.
+                    const reason = await serverMessage(response)
+                    throw new Error(reason || 'Fill in every field and try again.')
                 }
 
                 if (response.status !== 200 && response.status !== 201) {
@@ -69,6 +102,7 @@ function LoginPage({ onLogin }) {
                 if (isSigningUp) {
                     setIsSigningUp(false)
                     setUsername('')
+                    setAcceptedTerms(false)
                     setSuccessMessage('Account created. Log in to continue.')
                 } else {
                     return response.json().then(onLogin)
@@ -113,6 +147,8 @@ function LoginPage({ onLogin }) {
                                 id="username"
                                 name="username"
                                 type="text"
+                                maxLength={30}
+                                autoCapitalize="none"
                                 value={username}
                                 onChange={(event) =>
                                     setUsername(event.target.value)
@@ -128,6 +164,9 @@ function LoginPage({ onLogin }) {
                         name="email"
                         type="email"
                         autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        maxLength={254}
                         value={email}
                         onChange={(event) =>
                             setEmail(event.target.value)
@@ -149,8 +188,43 @@ function LoginPage({ onLogin }) {
                         onChange={(event) =>
                             setPassword(event.target.value)
                         }
+                        minLength={isSigningUp ? PASSWORD_MIN : undefined}
+                        maxLength={72}
+                        aria-describedby={
+                            isSigningUp ? 'password-hint' : undefined
+                        }
                         required
                     />
+                    {isSigningUp && (
+                        <p id="password-hint" className="field-hint">
+                            At least {PASSWORD_MIN} characters.
+                        </p>
+                    )}
+
+                    {isSigningUp && (
+                        <label className="consent" htmlFor="accept-terms">
+                            <input
+                                id="accept-terms"
+                                type="checkbox"
+                                checked={acceptedTerms}
+                                onChange={(event) =>
+                                    setAcceptedTerms(event.target.checked)
+                                }
+                                disabled={isSubmitting}
+                            />
+                            <span>
+                                I am at least 13 years old and agree to the{' '}
+                                <a
+                                    href="/privacy.html"
+                                    target="_blank"
+                                    rel="noopener"
+                                >
+                                    Privacy Policy
+                                </a>
+                                .
+                            </span>
+                        </label>
+                    )}
 
                     <button type="submit" disabled={isSubmitting}>
                         {isSubmitting

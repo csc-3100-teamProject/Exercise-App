@@ -20,6 +20,7 @@ const UserSchema = new mongoose.Schema(
             type: String,
             required: true,
             trim: true,
+            lowercase: true,
         },
         password: {
             type: String,
@@ -39,6 +40,8 @@ const UserSchema = new mongoose.Schema(
         units: { type: String, enum: UNITS, default: 'Imperial' },
         equipment: { type: String, enum: EQUIPMENT, default: 'Full gym' },
         bio: { type: String, trim: true, maxlength: 200, default: '' },
+        // When the user confirmed they are 13+ and accepted the Privacy Policy.
+        termsAcceptedAt: { type: Date },
     },
     {
         collection: 'users_list',
