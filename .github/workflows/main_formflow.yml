@@ -41,6 +41,12 @@ jobs:
           rm -rf packages/backend/public
           cp -R packages/react-frontend/dist packages/backend/public
 
+      # npm workspaces install everything at the repo root, so the backend folder
+      # has no node_modules of its own. Install its runtime packages there.
+      - name: Install backend runtime dependencies
+        working-directory: packages/backend
+        run: npm ci --omit=dev --workspaces=false
+
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v4
         with:

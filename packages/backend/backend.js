@@ -563,7 +563,8 @@ async function startServer() {
     }
 
     const port = Number(process.env.PORT || 8000)
-    const host = process.env.HOST || '127.0.0.1'
+    // Azure App Service (WEBSITE_SITE_NAME is set there) must listen on all interfaces.
+    const host = process.env.HOST || (process.env.WEBSITE_SITE_NAME ? '0.0.0.0' : '127.0.0.1')
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
         throw new Error('Set PORT to a whole number from 1 to 65535.')
     }
