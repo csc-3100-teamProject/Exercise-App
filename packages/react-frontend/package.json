@@ -6,6 +6,7 @@
     "scripts": {
         "dev": "vite",
         "test": "jest",
+        "testCoverage": "jest --coverage",
         "build": "vite build",
         "lint": "eslint .",
         "preview": "vite preview"
