@@ -267,6 +267,87 @@
     font-weight: 700;
 }
 
+/* Your data: download, privacy policy, delete account */
+.account-data {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+}
+
+.account-data h2 {
+    margin: 0 0 4px;
+    font-size: 16px;
+}
+
+.account-button {
+    padding: 14px;
+    background: none;
+    color: #f5f7fa;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.account-button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.account-data .account-delete {
+    color: #ff8b8b;
+    border-color: #5a2a2a;
+}
+
+.account-link {
+    align-self: center;
+    padding: 6px;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.delete-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid #5a2a2a;
+    border-radius: 12px;
+}
+
+.delete-confirm p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.delete-confirm label {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.delete-confirm input {
+    padding: 12px 14px;
+    background: #1c212a;
+    color: #f5f7fa;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font: inherit;
+}
+
+.delete-confirm-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
 /* Friends tab */
 .friends-tab {
     display: flex;

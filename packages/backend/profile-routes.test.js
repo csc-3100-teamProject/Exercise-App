@@ -177,15 +177,17 @@ test('PATCH profile cannot change the password or edit another user', async () =
 
 test('GET /users never exposes password hashes', async () => {
     const me = await makeUser('Jordan')
-    const list = await request(app).get('/users')
+    const list = await request(app).get('/users').set(as(me))
+    expect(list.status).toBe(200)
     expect(list.body[0].password).toBeUndefined()
-    const one = await request(app).get(`/users/${me._id}`)
+    const one = await request(app).get(`/users/${me._id}`).set(as(me))
+    expect(one.status).toBe(200)
     expect(one.body.password).toBeUndefined()
 })
 
 test('GET and DELETE /users/:id return 404, not 500, for a malformed id', async () => {
     const me = await makeUser('Jordan')
-    expect((await request(app).get('/users/nope')).status).toBe(404)
+    expect((await request(app).get('/users/nope').set(as(me))).status).toBe(404)
     expect(
         (await request(app).delete('/users/nope').set(as(me))).status
     ).toBe(404)

@@ -78,7 +78,7 @@ test('Testing addUser with new user', async () => {
     })
 
     expect(result.username).toBe('Jacky')
-    expect(result.email).toBe('Yesman666@gmail.com')
+    expect(result.email).toBe('yesman666@gmail.com')
     expect(result.username).not.toBe('123456789')
 })
 
@@ -122,7 +122,7 @@ test('Testing getUsers with both username and email', async () => {
     const result = await functions.getUsers('Jacky', 'Yesman666@gmail.com')
 
     expect(result.username).toBe('Jacky')
-    expect(result.email).toBe('Yesman666@gmail.com')
+    expect(result.email).toBe('yesman666@gmail.com')
 })
 
 test('Testing getUsers with username', async () => {
@@ -136,7 +136,7 @@ test('Testing getUsers with email', async () => {
     mockingoose(User).toReturn({ email: 'Yesman666@gmail.com' }, 'findOne')
     const result = await functions.getUsers(undefined, 'Yesman666@gmail.com')
 
-    expect(result.email).toBe('Yesman666@gmail.com')
+    expect(result.email).toBe('yesman666@gmail.com')
 })
 
 //Testing find username and email functions
@@ -155,7 +155,7 @@ test('Testing findUserByUsernameAndEmail', async () => {
         'Jacky123@gmail.com'
     )
     expect(result.username).toBe('Jacky')
-    expect(result.email).toBe('Jacky123@gmail.com')
+    expect(result.email).toBe('jacky123@gmail.com')
 })
 
 test('Testing findUserByUsername', async () => {
@@ -183,7 +183,7 @@ test('Testing findUserByEmail', async () => {
         'findOne'
     )
     const result = await functions.findUserByEmail('Jacky123@gmail.com')
-    expect(result.email).toBe('Jacky123@gmail.com')
+    expect(result.email).toBe('jacky123@gmail.com')
 })
 
 //Testing addWorkout

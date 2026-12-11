@@ -35,8 +35,9 @@ async function registerUser(user) {
 
     const newUser = await new userModel({
         username: user.username,
-        email: user.email,
+        email: user.email.trim().toLowerCase(),
         password: hashedPassword,
+        termsAcceptedAt: user.termsAcceptedAt,
     }).save()
 
     return {
@@ -203,15 +204,61 @@ function findUserByUsername(username) {
 }
 
 function findUserByUsernameAndEmail(username, email) {
-    return userModel.findOne({ username: username, email: email })
+    return userModel.findOne({ username: username, ...emailQuery(email) })
+}
+
+// Exact match, ignoring case. Accounts created before emails were stored in
+// lower case may still have capitals, so the lookup cannot rely on that.
+function emailQuery(email) {
+    const escaped = email.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    return { email: { $regex: `^${escaped}$`, $options: 'i' } }
 }
 
 function findUserByEmail(email) {
-    return userModel.findOne({ email: email })
+    return userModel.findOne(emailQuery(email))
 }
 
 function findIdAndDestroy(id) {
     return userModel.findByIdAndDelete(id)
+}
+
+// Deletes the account and everything that belongs to it.
+async function deleteAccount(id) {
+    const user = await userModel.findByIdAndDelete(id)
+    if (!user) return null
+    await Promise.all([
+        workoutModel.deleteMany({ userId: id }),
+        routineModel.deleteMany({ userId: id }),
+        friendshipModel.deleteMany({ $or: [{ requester: id }, { recipient: id }] }),
+    ])
+    return user
+}
+
+// Everything stored about a user, for the "Download my data" button.
+async function exportAccount(id) {
+    const user = await userModel.findById(id).lean()
+    if (!user) return null
+    delete user.password
+    const [workouts, routines, friendships] = await Promise.all([
+        workoutModel.find({ userId: id }).lean(),
+        routineModel.find({ userId: id }).lean(),
+        friendshipModel
+            .find({ $or: [{ requester: id }, { recipient: id }] })
+            .populate('requester recipient', 'username')
+            .lean(),
+    ])
+    return {
+        exportedAt: new Date().toISOString(),
+        account: user,
+        workouts,
+        routines,
+        friendships: friendships.map((link) => ({
+            requester: link.requester?.username,
+            recipient: link.recipient?.username,
+            status: link.status,
+            createdAt: link.createdAt,
+        })),
+    }
 }
 
 function findWorkout(userId) {
@@ -497,6 +544,9 @@ export default {
     findUserByUsernameAndEmail,
     findUserByEmail,
     findIdAndDestroy,
+    deleteAccount,
+    exportAccount,
+    publicPerson,
     loginCheck,
     getOverview,
     addWorkout,

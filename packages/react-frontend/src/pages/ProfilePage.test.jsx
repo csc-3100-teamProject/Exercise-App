@@ -151,3 +151,102 @@ test('Testing the profile logout button calls the app', async () => {
 
     expect(loggedOut).toBe(true)
 })
+
+// Your data
+test('Testing download my data saves the export with the login token', async () => {
+    const requests = []
+    globalThis.fetch = async (url, options) => {
+        requests.push({ url, ...options })
+        if (url.endsWith('/export')) {
+            return { ok: true, blob: async () => new Blob(['{}']) }
+        }
+        return response(profile)
+    }
+    const originalCreate = URL.createObjectURL
+    const originalRevoke = URL.revokeObjectURL
+    const originalClick = HTMLAnchorElement.prototype.click
+    let downloaded = null
+    URL.createObjectURL = () => 'blob:formflow'
+    URL.revokeObjectURL = () => {}
+    HTMLAnchorElement.prototype.click = function () {
+        downloaded = { href: this.href, name: this.download }
+    }
+    try {
+        render(<ProfilePage user={user} />)
+        fireEvent.click(await screen.findByRole('button', { name: 'Download my data' }))
+        await screen.findByRole('button', { name: 'Download my data' })
+        await new Promise((resolve) => setTimeout(resolve, 0))
+
+        const exportRequest = requests.find((r) => r.url.endsWith('/export'))
+        expect(exportRequest.url).toBe('http://localhost:8000/users/user-1/export')
+        expect(exportRequest.headers.Authorization).toBe('Bearer test-token')
+        expect(downloaded).toEqual({ href: 'blob:formflow', name: 'formflow-data.json' })
+    } finally {
+        URL.createObjectURL = originalCreate
+        URL.revokeObjectURL = originalRevoke
+        HTMLAnchorElement.prototype.click = originalClick
+    }
+})
+
+test('Testing delete account needs DELETE typed, then deletes and logs out', async () => {
+    let deleteRequest = null
+    let loggedOut = false
+    globalThis.fetch = async (url, options) => {
+        if (options?.method === 'DELETE') {
+            deleteRequest = { url, ...options }
+            return { ok: true, status: 204 }
+        }
+        return response(profile)
+    }
+    localStorage.setItem('formflow-workouts-user-1', '[]')
+    localStorage.setItem('formflow-active-workout-user-1', '{}')
+
+    render(<ProfilePage user={user} onLogout={() => { loggedOut = true }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }))
+    const confirm = screen.getByRole('button', { name: 'Delete my account' })
+    expect(confirm.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Type DELETE to confirm'), {
+        target: { value: 'DELETE' },
+    })
+    expect(confirm.disabled).toBe(false)
+    fireEvent.click(confirm)
+
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(deleteRequest.url).toBe('http://localhost:8000/users/user-1')
+    expect(deleteRequest.headers.Authorization).toBe('Bearer test-token')
+    expect(loggedOut).toBe(true)
+    expect(localStorage.getItem('formflow-workouts-user-1')).toBeNull()
+    expect(localStorage.getItem('formflow-active-workout-user-1')).toBeNull()
+})
+
+test('Testing cancelling delete account sends nothing', async () => {
+    let deletes = 0
+    globalThis.fetch = async (url, options) => {
+        if (options?.method === 'DELETE') deletes++
+        return response(profile)
+    }
+    render(<ProfilePage user={user} onLogout={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }))
+    clickButton('Cancel')
+    expect(screen.queryByLabelText('Type DELETE to confirm')).toBeNull()
+    expect(deletes).toBe(0)
+})
+
+test('Testing a failed delete keeps the user logged in and shows an error', async () => {
+    let loggedOut = false
+    globalThis.fetch = async (url, options) => {
+        if (options?.method === 'DELETE') return { ok: false, status: 500 }
+        return response(profile)
+    }
+    render(<ProfilePage user={user} onLogout={() => { loggedOut = true }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }))
+    fireEvent.change(screen.getByLabelText('Type DELETE to confirm'), {
+        target: { value: 'DELETE' },
+    })
+    clickButton('Delete my account')
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+        'Could not delete your account. Please try again.'
+    )
+    expect(loggedOut).toBe(false)
+})
