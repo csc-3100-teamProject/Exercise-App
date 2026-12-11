@@ -1,0 +1,40 @@
+name: FormFlow tests
+on: [pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Backend coverage
+            workspace: backend
+            command: testCoverage -- --runInBand
+          - name: Frontend coverage
+            workspace: react-frontend
+            command: testCoverage -- --runInBand
+          - name: Workout acceptance
+            workspace: react-frontend
+            command: test:acceptance
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run --workspace=${{ matrix.workspace }} ${{ matrix.command }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            packages/${{ matrix.workspace }}/coverage/
+            packages/react-frontend/cypress/screenshots/
+          if-no-files-found: ignore

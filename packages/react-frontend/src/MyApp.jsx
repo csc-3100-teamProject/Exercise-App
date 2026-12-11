@@ -339,7 +339,7 @@ function UserPages({ user, onLogout }) {
             user={user}
             onNavigate={navigate}
             onQuickLog={saveWorkout}
-            onStart={(plan) => startWorkout(plan, true)}
+            onStart={(plan) => startWorkout({ ...plan, _id: plan._id || plan.id }, true)}
             onStartEmpty={() => startWorkout()}
             onResume={() => navigate('workout')}
             inProgress={Boolean(session)}
