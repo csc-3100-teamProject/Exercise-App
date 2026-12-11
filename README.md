@@ -22,3 +22,22 @@ Figma Link: https://www.figma.com/design/jAqtuf2LdNPl0aFrx7bWu9/Workout-Planner.
 For MongoDB, make sure to run npm install dotenv on local machine if you haven't yet.
 
 Access Website at http://formflow-c8f8crdtadajebea.westus-01.azurewebsites.net.
+
+## Running tests locally
+
+From the repository root, install dependencies with `npm ci` if you have not already done so.
+
+```bash
+# Backend Jest tests and coverage
+npm run testCoverage --workspace=backend -- --runInBand
+
+# Frontend Jest tests and coverage
+npm run testCoverage --workspace=react-frontend -- --runInBand
+
+# Cypress browser and API acceptance tests
+npm run test:acceptance --workspace=react-frontend
+```
+
+Check `% Branch` in the `All files` row of each Jest report. The target is at least 80% for both packages.
+
+Cypress starts the frontend and backend and uses a temporary test database. You do not need to start the app or MongoDB separately. The full suite has two browser scenarios, one GET API scenario, and one POST API scenario.
